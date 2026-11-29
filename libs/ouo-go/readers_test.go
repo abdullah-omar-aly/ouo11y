@@ -769,3 +769,26 @@ func TestTraceWindow(t *testing.T) {
 		t.Fatalf("window %v - %v", w.From.UTC(), w.To.UTC())
 	}
 }
+
+// Replay-only sessions (ouo.session.kind = replay_only) count in neither health nor funnels.
+func TestReplayOnlySkipped(t *testing.T) {
+	base := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	l := func(sid, name string, extra map[string]string) LokiLine {
+		m := map[string]string{"session_id": sid, "event_name": name, "ouo_platform": "mobile", "service_name": "app", "service_version": "1"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return LokiLine{Time: base.Add(time.Minute), Labels: m}
+	}
+	tag := map[string]string{"ouo_session_kind": "replay_only"}
+	sessions := map[string][]LokiLine{
+		"S": {l("S", "session.start", nil)},
+		"R": {l("R", "ui.tap", tag)},
+	}
+	if h := healthOf(sessions, base, base.Add(time.Hour), false); h.Totals.Total != 1 {
+		t.Fatalf("health counts the replay-only session: %+v", h.Totals)
+	}
+	if !replayOnly(sessions["R"]) || replayOnly(sessions["S"]) {
+		t.Fatal("replayOnly")
+	}
+}

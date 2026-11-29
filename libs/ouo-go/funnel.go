@@ -425,9 +425,25 @@ func bySession(lines []LokiLine) map[string][]LokiLine {
 	return by
 }
 
+// replayOnly reports whether a session's records mark it replay-only
+// (ouo.session.kind = replay_only): its session.id is a replay id, not an SDK
+// session (the Sentry bridge's rule 6a). Replays are sampled, so such sessions
+// never count in health or funnels.
+func replayOnly(lines []LokiLine) bool {
+	for _, l := range lines {
+		if l.Labels["ouo_session_kind"] == "replay_only" {
+			return true
+		}
+	}
+	return false
+}
+
 func funnelPaths(q *FunnelQuery, lines []LokiLine) []funnelPath {
 	var out []funnelPath
 	for _, own := range bySession(lines) {
+		if replayOnly(own) {
+			continue
+		}
 		if p, ok := walk(q, own); ok {
 			out = append(out, p)
 		}

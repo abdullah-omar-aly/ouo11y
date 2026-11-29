@@ -145,7 +145,8 @@ type HealthQuery struct {
 // Health classifies every session that started in the range and returns the percentages
 // per platform, service and version, and in total. Replay chunk references
 // (ouo.replay.chunk, most of a replayed session's records) are not read: they never change
-// a class, and they would fill FunnelEventLimit.
+// a class, and they would fill FunnelEventLimit. Replay-only sessions (replayOnly) are
+// left out: replays are sampled and never the denominator.
 func (l *Loki) Health(ctx context.Context, q HealthQuery) (*HealthStats, error) {
 	if err := q.Filters.check(); err != nil {
 		return nil, err
@@ -170,6 +171,9 @@ func healthOf(sessions map[string][]LokiLine, from, to time.Time, trunc bool) *H
 	m := map[key]*HealthBucket{}
 	out := &HealthStats{Buckets: []HealthBucket{}, From: from, To: to, Truncated: trunc}
 	for _, lines := range sessions {
+		if replayOnly(lines) {
+			continue
+		}
 		if st := sessionStart(lines); st.Before(from) || st.After(to) {
 			continue
 		}
