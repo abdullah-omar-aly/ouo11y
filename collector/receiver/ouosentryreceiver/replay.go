@@ -527,6 +527,9 @@ func (r *sentryReceiver) emitReplay(ctx context.Context, j job, seg *replaySegme
 	a := lr.Attributes()
 	a.PutStr(attrProjectID, j.project.OuoProjectID)
 	a.PutStr(attrSessionID, sid)
+	if replayKeyed(seg, sid) {
+		a.PutStr(attrSessionKind, sessionReplayOnly)
+	}
 	a.PutInt(attrReplaySeq, int64(c.Seq))
 	a.PutStr(attrReplayKind, "video")
 	a.PutStr(attrReplayEncoding, "json")

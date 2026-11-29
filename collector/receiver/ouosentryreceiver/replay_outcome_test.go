@@ -176,3 +176,42 @@ func TestReplayOutcomeCounters(t *testing.T) {
 		t.Errorf("outcomes: %v", got)
 	}
 }
+
+// Records under a replay id are tagged replay_only, so readers leave them out
+// of session counts and crash-free (Ziad 2026-11-29, tag and skip); a replay
+// linked to its Sentry session carries no tag.
+func TestReplayKeyedTaggedReplayOnly(t *testing.T) {
+	x := newMuninnTx(t)
+	x.sendFrom(t, phone, hdr("sentry.cocoa"), item("session", session(sid1, true, "ok", 0, "2026-10-14T10:00:00Z")))
+	x.sendFrom(t, phone, hdr("sentry.cocoa"), replayItem(replay, 0, 1791972000000, appUserID))
+	x.expire(t)
+	var taps int
+	for _, r := range x.records() {
+		if r.attrs["session.id"] != replay {
+			continue
+		}
+		if r.name == eventUITap {
+			taps++
+		}
+		if r.attrs[attrSessionKind] != sessionReplayOnly {
+			t.Errorf("%s under the replay id: kind %v", r.name, r.attrs[attrSessionKind])
+		}
+	}
+	if taps != 1 {
+		t.Fatalf("breadcrumb taps under the replay id: %d", taps)
+	}
+	for _, c := range x.muninnChunks(t) {
+		if c.attrs[attrSessionKind] != sessionReplayOnly {
+			t.Errorf("chunk kind %v", c.attrs[attrSessionKind])
+		}
+	}
+
+	y := newMuninnTx(t)
+	y.sendFrom(t, phone, hdr("sentry.cocoa"), item("session", session(sid1, true, "ok", 0, "2026-10-14T10:00:00Z")))
+	y.sendFrom(t, otherNet, hdr("sentry.cocoa"), replayItem(replay, 0, 1791972000000, device))
+	for _, r := range y.records() {
+		if _, ok := r.attrs[attrSessionKind]; ok {
+			t.Errorf("linked %s tagged %v", r.name, r.attrs[attrSessionKind])
+		}
+	}
+}

@@ -317,6 +317,9 @@ func (r *sentryReceiver) emitReplayMuninn(ctx context.Context, j job, seg *repla
 	lr.Body().SetEmptyBytes().FromRaw(body)
 	a := lr.Attributes()
 	a.PutStr(attrSessionID, hex32(sid))
+	if replayKeyed(seg, sid) {
+		a.PutStr(attrSessionKind, sessionReplayOnly)
+	}
 	a.PutStr("ouo.replay.id", replayID)
 	a.PutStr("ouo.replay.stream.id", replayID)
 	a.PutInt("ouo.replay.sequence", int64(seq))

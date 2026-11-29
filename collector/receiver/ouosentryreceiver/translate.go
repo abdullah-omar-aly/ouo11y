@@ -28,7 +28,11 @@ const (
 	attrProjectID    = "ouo.project.id"
 	attrSessionMatch = "ouo.sentry.session_match"
 	attrSentrySDK    = "ouo.sentry.sdk"
-	platformMobile   = "mobile"
+	// attrSessionKind marks records whose session.id is a replay id, not a
+	// Sentry session (rule 6a): readers leave them out of session counts.
+	attrSessionKind   = "ouo.session.kind"
+	sessionReplayOnly = "replay_only"
+	platformMobile    = "mobile"
 	// attrRUMMode is the rollout cohort (examples/sentry-mobile/ROLLOUT.md): everything the
 	// bridge translates was recorded by the Sentry SDK, so it is always "sentry". The ouo SDK
 	// sets "parallel" or "ouo" itself.

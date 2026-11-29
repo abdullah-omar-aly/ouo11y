@@ -69,7 +69,18 @@ func (r *sentryReceiver) emitBreadcrumbs(ctx context.Context, j job, seg *replay
 			t.emitBreadcrumb(&seg.breadcrumbs[i], x, matchReplay)
 		}
 	})
+	if replayKeyed(seg, sid) && t.hasLogs {
+		for i := 0; i < t.lrs.Len(); i++ {
+			t.lrs.At(i).Attributes().PutStr(attrSessionKind, sessionReplayOnly)
+		}
+	}
 	t.consume(ctx)
+}
+
+// replayKeyed reports whether a segment goes out under its own replay id
+// rather than a Sentry session (rule 6a, or a browser app without sessions).
+func replayKeyed(seg *replaySegment, sid string) bool {
+	return sid != "" && hex32(sid) == hex32(seg.event.ReplayID)
 }
 
 // eventOnlySkipped are event breadcrumbs the replay recordings do not carry
