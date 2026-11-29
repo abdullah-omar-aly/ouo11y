@@ -215,6 +215,24 @@ func (e Event) Fatal() bool { return isTrue(e.Attrs["ouo_exception_fatal"]) }
 // EndReason returns ouo.session.end_reason for a session.end event.
 func (e Event) EndReason() string { return e.Attrs["ouo_session_end_reason"] }
 
+// KindReplayOnly is ouo.session.kind on records whose session.id is a
+// replay id, not an SDK session (the Sentry bridge's rule 6a). Replays are
+// sampled, so such sessions never count in session totals or health.
+const KindReplayOnly = "replay_only"
+
+// ReplayOnly reports whether the event belongs to a replay-only session.
+func (e Event) ReplayOnly() bool { return e.Attrs["ouo_session_kind"] == KindReplayOnly }
+
+// ReplayOnly reports whether any of a session's events marks it replay-only.
+func ReplayOnly(evs []Event) bool {
+	for i := range evs {
+		if evs[i].ReplayOnly() {
+			return true
+		}
+	}
+	return false
+}
+
 // Key identifies an event for de-duplication across paginated Loki pages.
 func (e Event) Key() string {
 	return strconv.FormatInt(e.TS.UnixNano(), 10) + "|" + e.SessionID + "|" + e.Name + "|" + e.Line

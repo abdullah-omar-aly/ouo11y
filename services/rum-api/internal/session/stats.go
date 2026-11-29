@@ -27,7 +27,8 @@ type HealthStats struct {
 
 // Health groups records by platform, service name and version and computes
 // percentages (rounded to 2 decimals; the three raw counts always sum to
-// total). Buckets are sorted by platform, service, version.
+// total). Buckets are sorted by platform, service, version. Replay-only
+// sessions are left out: replays are sampled and never the denominator.
 func Health(records []Record) HealthStats {
 	type key struct{ p, s, v string }
 	m := map[key]*Bucket{}
@@ -44,6 +45,9 @@ func Health(records []Record) HealthStats {
 		}
 	}
 	for _, r := range records {
+		if r.Kind == KindReplayOnly {
+			continue
+		}
 		k := key{r.Platform, r.ServiceName, r.ServiceVersion}
 		b, ok := m[k]
 		if !ok {

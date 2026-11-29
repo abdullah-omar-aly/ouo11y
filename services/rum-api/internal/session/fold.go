@@ -59,6 +59,10 @@ type Record struct {
 	// omitted when the session has none.
 	AppStartMs   *float64 `json:"app_start_ms,omitempty"`
 	AppStartType string   `json:"app_start_type,omitempty"`
+	// Kind is "replay_only" when the session.id is a replay id rather than an
+	// SDK session (KindReplayOnly); omitted for SDK sessions. Health and
+	// funnels leave such sessions out.
+	Kind string `json:"kind,omitempty"`
 
 	// Events is the session's events in time order (not serialised; the
 	// API builds the timeline from it).
@@ -213,6 +217,9 @@ func FoldOne(id string, events []Event, now time.Time, opts Options) Record {
 	}
 
 	rec.Status = Classify(evs)
+	if ReplayOnly(evs) {
+		rec.Kind = KindReplayOnly
+	}
 	return rec
 }
 

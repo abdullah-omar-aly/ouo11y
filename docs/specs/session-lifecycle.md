@@ -110,9 +110,12 @@ rum-api folds all signals with the same `session.id` into:
   "error_count": 0,
   "crash_count": 0,
   "trace_count": 0,
-  "has_replay": true
+  "has_replay": true,
+  "kind": "replay_only (omitted for an SDK session)"
 }
 ```
+
+`kind` is `replay_only` when the session's records carry `ouo.session.kind = replay_only`: its `session.id` is a replay id, not an SDK session (the Sentry bridge keys a replay it cannot place by its own id, `docs/specs/sentry-bridge.md` section 8, rule 6a). Replays are sampled, so such sessions are listed (replay, People and error-to-replay views keep them) but never counted: health (`/v1/stats/health`, ouo-go `Health`) and funnels leave them out. Health comes from the SDK's own session records only.
 
 ## Test cases every SDK must cover
 

@@ -214,7 +214,8 @@ func Walk(d Definition, evs []session.Event) (Path, bool) {
 }
 
 // Paths groups events by session (events without a session id are dropped),
-// sorts each session's events and walks them.
+// sorts each session's events and walks them. Replay-only sessions are left
+// out (session.KindReplayOnly).
 func Paths(d Definition, evs []session.Event) []Path {
 	by := map[string][]session.Event{}
 	for _, ev := range evs {
@@ -225,6 +226,9 @@ func Paths(d Definition, evs []session.Event) []Path {
 	}
 	out := make([]Path, 0, len(by))
 	for _, own := range by {
+		if session.ReplayOnly(own) {
+			continue
+		}
 		session.SortEvents(own)
 		if p, ok := Walk(d, own); ok {
 			out = append(out, p)

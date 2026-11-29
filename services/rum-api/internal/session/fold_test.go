@@ -308,3 +308,25 @@ func TestFoldStartedAtFromSessionEndWithoutStart(t *testing.T) {
 		t.Errorf("status %v ended %v, want crashed at %v", rec.Status, rec.EndedAt, crash)
 	}
 }
+
+// Replay-only sessions (session.id = a replay id) are marked by Fold and left
+// out of Health: replays are sampled and never the denominator.
+func TestReplayOnlySkippedInHealth(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	tag := map[string]string{"ouo_session_kind": KindReplayOnly}
+	evs := []Event{
+		{TS: now.Add(-time.Minute), Name: "session.start", SessionID: "s1", Platform: "mobile", ServiceName: "app", Attrs: map[string]string{}},
+		{TS: now.Add(-time.Minute), Name: "ui.tap", SessionID: "r1", Platform: "mobile", ServiceName: "app", Attrs: tag},
+	}
+	recs := Fold(evs, now, DefaultOptions)
+	kinds := map[string]string{}
+	for _, r := range recs {
+		kinds[r.SessionID] = r.Kind
+	}
+	if kinds["s1"] != "" || kinds["r1"] != KindReplayOnly {
+		t.Fatalf("kinds: %v", kinds)
+	}
+	if h := Health(recs); h.Totals.Total != 1 || h.Totals.Healthy != 1 {
+		t.Fatalf("health counts the replay-only session: %+v", h.Totals)
+	}
+}
