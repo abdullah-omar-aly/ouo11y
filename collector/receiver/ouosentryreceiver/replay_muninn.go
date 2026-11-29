@@ -174,6 +174,39 @@ type webReplayState struct {
 	sid      string
 	keyframe int // sequence of the last keyframe, -1 before the first
 	masked   *bool
+	mobile   bool // a mobile replay keyed by its replay id (rule 6a)
+}
+
+// keyed reports whether a mobile replay is already keyed by its own replay id
+// (rule 6a), and gives the segment the replay's masking when it has none.
+func (x *webReplays) keyed(project string, seg *replaySegment) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	w := x.m[project+"/"+seg.event.ReplayID]
+	return w != nil && w.mobile
+}
+
+// keyByReplay records a mobile replay keyed by its replay id and returns that
+// id as the session.id. Masking comes from the replay's first segment; a video
+// segment is its own keyframe, so nothing else is tracked.
+func (x *webReplays) keyByReplay(project string, seg *replaySegment) string {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.m == nil || len(x.m) >= maxWebReplays {
+		x.m = map[string]*webReplayState{}
+	}
+	k := project + "/" + seg.event.ReplayID
+	w := x.m[k]
+	if w == nil {
+		w = &webReplayState{sid: seg.event.ReplayID, keyframe: -1, mobile: true}
+		x.m[k] = w
+	}
+	if seg.masked != nil {
+		w.masked = seg.masked
+	} else {
+		seg.masked = w.masked
+	}
+	return w.sid
 }
 
 // note records a browser segment and returns the session.id to send it under.

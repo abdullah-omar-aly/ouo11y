@@ -197,7 +197,7 @@ envelopes to both replicas and each replica sees only part of every session:
 | Data in ouo | With two replicas behind a round-robin balancer |
 |---|---|
 | Transactions, logs and errors sent without a `session` item in the same envelope | Matched only on the replica that saw the session; on the other one they get no `session.id` (`ouo.sentry.session_match = none`): they are missing from the session's timeline and its traces |
-| Replay | Segments arriving at the replica that does not know the `replay_id` are held 10 minutes and then dropped (`ouo_sentry_translate_dropped_total{reason="replay_unresolved"}`): the replay has gaps. Masking of later segments falls back to the SDK default |
+| Replay | Segments arriving at the replica that does not know the `replay_id` are held 10 minutes and then keyed by their replay id (spec section 8, rule 6a): the replay is split across two session ids. Masking of later segments falls back to the SDK default |
 | Error counts | Each replica counts the exceptions it emitted for a session; when the other replica's error event is missing from its count, it adds a synthetic `sentry.unsampled_error`, so errored sessions show too many errors |
 | `session.previous_id`, startup console logs | Lost when the previous session or the session start was seen by the other replica |
 | Session start and end | Still correct (rum-api keeps the last `session.end`); a duplicate is possible |

@@ -432,10 +432,11 @@ func TestReplayResolvedByReplayID(t *testing.T) {
 	if len(c.Touches) != 2 || c.Touches[0] != (touch{TS: 1791972006000, X: 120.5, Y: 410, Phase: "began"}) || c.Touches[1].Phase != "ended" {
 		t.Errorf("touches: %+v", c.Touches)
 	}
-	// A second replay id for the same session is dropped (one session, one replay).
+	// A second replay id for the same session becomes its own session, keyed by
+	// its replay id (one session, one replay; rule 6a), never dropped.
 	x.send(t, hdr("sentry.cocoa"), replayItem("ffffffffffffffffffffffffffffffff", 0, 1791972010000, device))
-	if n := len(x.chunks(t)); n != 2 {
-		t.Errorf("conflicting replay emitted: %d chunks", n)
+	if cs := x.chunks(t); len(cs) != 3 || cs[2].SessionID != "ffffffffffffffffffffffffffffffff" {
+		t.Errorf("second replay: %+v", cs)
 	}
 }
 

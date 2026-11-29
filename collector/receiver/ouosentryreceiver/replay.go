@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -276,29 +277,23 @@ type pendingSeg struct {
 	j     job
 	seg   *replaySegment
 	until time.Time
-	// ambiguous: the last try found several sessions by origin, so an expiry
-	// is counted as replay_ambiguous, not replay_unresolved.
-	ambiguous bool
 }
 
-// How a replay segment found its session (ouo_sentry_replay_segments_total
-// `outcome`, and the reason of an ouo.replay.lost record). Every segment the
-// bridge decodes ends in exactly one terminal outcome: sent, failed or one of
-// the lost ones; the linked_* outcomes say which rule linked it first.
+// How a replay segment found its session.id (ouo_sentry_replay_segments_total
+// `outcome`, and the reason of an ouo.replay.lost record). Every decoded
+// segment counts `received`, then the rule that keyed it (or `held` while it
+// waits for one), then exactly one terminal outcome: `sent`, `failed` or
+// `incomplete`. No segment is dropped for want of a session: one whose
+// session no id proves is keyed by its own replay id (rule 6a).
 const (
 	replayReceived       = "received"
-	replayLinkedReplayID = "linked_replay_id"
-	replayLinkedUserID   = "linked_user_id"
-	replayLinkedOrigin   = "linked_origin"
-	replayLinkedWeb      = "linked_web_replay_id" // a browser replay with no session: its replay id stands for it
+	replayLinkedReplayID = "linked_replay_id" // rule 2: the replay id names a known session
+	replayLinkedUserID   = "linked_user_id"   // rule 3: user.id is the session's did
+	replayKeyedReplayID  = "keyed_replay_id"  // rule 6a: no id proves a session, the replay id is the session.id
 	replayHeld           = "held"
 	replaySent           = "sent"
 	replayFailed         = "failed"
-	replayAmbiguous      = "ambiguous"
-	replayNoSession      = "no_session"
-	replayConflict       = "conflict"
 	replayIncomplete     = "incomplete"
-	replayPendingFull    = "pending_full"
 )
 
 // handleReplay resolves the session of a segment and emits it, or holds it.
@@ -309,6 +304,12 @@ func (r *sentryReceiver) handleReplay(ctx context.Context, j job, seg *replaySeg
 		r.replayLost(ctx, j, seg, replayIncomplete)
 		return
 	}
+	// A replay already keyed by its own id keeps that key for every segment:
+	// one replay, one session.id.
+	if !seg.web && r.webReplays.keyed(j.project.OuoProjectID, seg) {
+		r.emitKeyedByReplay(ctx, j, seg)
+		return
+	}
 	sid, ok, how := r.resolveReplay(j, seg)
 	if seg.web {
 		// A browser app that sends no session (no release set, or sessions
@@ -317,60 +318,52 @@ func (r *sentryReceiver) handleReplay(ctx context.Context, j job, seg *replaySeg
 		// keeps the session its first segment got: one replay, one session.id.
 		if !ok || sid == "" {
 			sid = seg.event.ReplayID
-			how = replayLinkedWeb
+			how = replayKeyedReplayID
 		}
 		r.replayOutcome(ctx, j, how)
 		r.emitReplay(ctx, j, seg, r.webReplays.note(j.project.OuoProjectID, seg, sid))
 		return
 	}
 	if !ok {
-		r.holdReplay(ctx, j, seg, how == replayAmbiguous)
+		r.holdReplay(ctx, j, seg)
 		return
 	}
 	if sid == "" {
-		r.drop(ctx, j.project.OuoProjectID, "replay_conflict")
-		r.replayLost(ctx, j, seg, replayConflict)
+		// The session already holds another replay (ADR-0003): this one is
+		// its own session.
+		r.emitKeyedByReplay(ctx, j, seg)
 		return
 	}
 	r.replayOutcome(ctx, j, how)
 	r.emitReplay(ctx, j, seg, sid)
 }
 
+// emitKeyedByReplay emits a mobile segment under its replay id as session.id
+// (rule 6a) and remembers the replay, so its later segments follow.
+func (r *sentryReceiver) emitKeyedByReplay(ctx context.Context, j job, seg *replaySegment) {
+	r.replayOutcome(ctx, j, replayKeyedReplayID)
+	r.emitReplay(ctx, j, seg, r.webReplays.keyByReplay(j.project.OuoProjectID, seg))
+}
+
 // resolveReplay returns the session id of a segment: through the learned
-// replay id, else through the device (rule 3), else through the network
-// origin and release (byOriginForReplay). ok=false when unknown yet, with
-// how=ambiguous when several sessions matched by origin; sid="" with ok=true
-// when the session already holds another replay. how names the rule.
+// replay id, else through the device (rule 3). ok=false when unknown yet;
+// sid="" with ok=true when the session already holds another replay. how
+// names the rule that matched.
 func (r *sentryReceiver) resolveReplay(j job, seg *replaySegment) (sid string, found bool, how string) {
 	r.state.withLock(func() {
 		st := r.state
 		project := j.project.OuoProjectID
-		at := firstTime(seg.startedAt, seg.event.Timestamp.Time)
 		x := st.byReplayID(project, seg.event.ReplayID)
 		how = replayLinkedReplayID
 		if x == nil && seg.event.User != nil {
+			at := firstTime(seg.startedAt, seg.event.Timestamp.Time)
 			if c := st.byDeviceForReplay(project, string(seg.event.User.ID), at); c != nil {
 				x = c
 				how = replayLinkedUserID
 				st.learnReplay(c, seg.event.ReplayID)
 			}
 		}
-		if x == nil && !seg.web {
-			c, n := st.byOriginForReplay(project, j.originKey(), seg.event.Release, at)
-			if c == nil {
-				if n > 1 {
-					how = replayAmbiguous
-				} else {
-					how = replayNoSession
-				}
-				return
-			}
-			x = c
-			how = replayLinkedOrigin
-			st.learnReplay(c, seg.event.ReplayID)
-		}
 		if x == nil {
-			how = replayNoSession
 			return
 		}
 		found = true
@@ -390,7 +383,10 @@ func (r *sentryReceiver) resolveReplay(j job, seg *replaySegment) (sid string, f
 	return sid, found, how
 }
 
-func (r *sentryReceiver) holdReplay(ctx context.Context, j job, seg *replaySegment, ambiguous bool) {
+// holdReplay keeps a mobile segment whose session is not known yet: the
+// session's envelope may still be on its way. When the hold is full the
+// segment is keyed by its replay id at once instead.
+func (r *sentryReceiver) holdReplay(ctx context.Context, j job, seg *replaySegment) {
 	hold := r.cfg.State.ReplayHold
 	if hold <= 0 {
 		hold = 10 * time.Minute
@@ -402,28 +398,22 @@ func (r *sentryReceiver) holdReplay(ctx context.Context, j job, seg *replaySegme
 	}
 	if p.n >= maxPendingReplays {
 		p.mu.Unlock()
-		r.drop(ctx, j.project.OuoProjectID, "replay_unresolved")
-		r.replayLost(ctx, j, seg, replayPendingFull)
+		r.emitKeyedByReplay(ctx, j, seg)
 		return
 	}
 	k := j.project.OuoProjectID + "/" + seg.event.ReplayID
-	p.segs[k] = append(p.segs[k], pendingSeg{j: j, seg: seg, until: time.Now().Add(hold), ambiguous: ambiguous})
+	p.segs[k] = append(p.segs[k], pendingSeg{j: j, seg: seg, until: time.Now().Add(hold)})
 	p.n++
 	p.mu.Unlock()
 	r.replayOutcome(ctx, j, replayHeld)
 }
 
-// flushPending retries held segments after the state changed, and drops
-// expired ones.
+// flushPending retries held segments after the state changed, and keys the
+// expired ones by their replay id.
 func (r *sentryReceiver) flushPending(ctx context.Context) {
-	type lost struct {
-		ps     pendingSeg
-		reason string
-	}
 	p := &r.pending
 	p.mu.Lock()
-	var ready []pendingSeg
-	var dropped []lost
+	var ready, keyed []pendingSeg
 	now := time.Now()
 	for k, list := range p.segs {
 		var keep []pendingSeg
@@ -434,16 +424,9 @@ func (r *sentryReceiver) flushPending(ctx context.Context) {
 				ps.seg.resolvedSID = sid
 				ps.seg.resolvedHow = how
 				ready = append(ready, ps)
-			case ok:
-				dropped = append(dropped, lost{ps, replayConflict})
-			case now.After(ps.until):
-				reason := replayNoSession
-				if ps.ambiguous || how == replayAmbiguous {
-					reason = replayAmbiguous
-				}
-				dropped = append(dropped, lost{ps, reason})
+			case ok, now.After(ps.until):
+				keyed = append(keyed, ps)
 			default:
-				ps.ambiguous = how == replayAmbiguous
 				keep = append(keep, ps)
 				continue
 			}
@@ -456,16 +439,10 @@ func (r *sentryReceiver) flushPending(ctx context.Context) {
 		}
 	}
 	p.mu.Unlock()
-	for _, d := range dropped {
-		switch d.reason {
-		case replayConflict:
-			r.drop(ctx, d.ps.j.project.OuoProjectID, "replay_conflict")
-		case replayAmbiguous:
-			r.drop(ctx, d.ps.j.project.OuoProjectID, "replay_ambiguous")
-		default:
-			r.drop(ctx, d.ps.j.project.OuoProjectID, "replay_unresolved")
-		}
-		r.replayLost(ctx, d.ps.j, d.ps.seg, d.reason)
+	// Oldest first, so a replay's segment 0 is keyed before its later ones.
+	sort.SliceStable(keyed, func(a, b int) bool { return keyed[a].seg.event.SegmentID < keyed[b].seg.event.SegmentID })
+	for _, ps := range keyed {
+		r.emitKeyedByReplay(ctx, ps.j, ps.seg)
 	}
 	for _, ps := range ready {
 		r.replayOutcome(ctx, ps.j, ps.seg.resolvedHow)

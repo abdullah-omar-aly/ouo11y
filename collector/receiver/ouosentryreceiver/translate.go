@@ -130,15 +130,8 @@ func (r *sentryReceiver) translate(ctx context.Context, j job, env *Envelope) {
 			x, created := st.upsert(project, s.SID, s.DID, firstTime(s.Started.Time, s.Timestamp.Time, j.receivedAt))
 			if created && s.Init {
 				x.seenInit = true
+				st.setOrigin(x, j.originKey())
 			}
-			if s.Attrs.Release != "" {
-				x.release = s.Attrs.Release
-			}
-			// Every update indexes a session the bridge has no origin for yet:
-			// one it met after a restart, past its init, still gets the
-			// replay origin rule. byStart's start window keeps the startup
-			// log rule to updates near the session start.
-			st.setOrigin(x, j.originKey())
 		}
 
 		// Errors and messages.

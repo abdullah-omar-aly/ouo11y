@@ -45,37 +45,6 @@ func (s *sessionState) setOrigin(x *sess, origin string) {
 	s.byOrigin[k] = l
 }
 
-// byOriginForReplay is the last replay rule: a mobile segment whose replay id
-// and user id name no session goes to the one session created from the same
-// network origin, with the same release, whose window covers the segment
-// start and that holds no replay yet. The Sentry mobile SDKs send no id a
-// replay shares with its session once the app sets a user (session `did` is
-// the installation id, replay `user.id` the app's own id), so without this
-// rule every logged-in user's replay is lost. It returns the match and the
-// number of candidates: n > 1 is ambiguous and returns no match. Must hold
-// the lock.
-func (s *sessionState) byOriginForReplay(project, origin, release string, at time.Time) (*sess, int) {
-	if origin == "" {
-		return nil, 0
-	}
-	var found *sess
-	n := 0
-	for _, x := range s.byOrigin[project+"/"+origin] {
-		if x.replayID != "" || !x.covers(at) || (!at.IsZero() && at.Before(x.started.Add(-replayStartSkew))) {
-			continue
-		}
-		if release != "" && x.release != "" && release != x.release {
-			continue
-		}
-		n++
-		found = x
-	}
-	if n != 1 {
-		return nil, n
-	}
-	return found, 1
-}
-
 // byStart resolves the startup rule: the one session created from the same
 // origin that started within the window around at. Several candidates
 // (clients behind one address starting together) match none. Must hold the
@@ -134,7 +103,6 @@ type sess struct {
 	lastScreen        string
 	previousID        string        // the device's session that started before this one (A9)
 	origin            string        // network origin of the envelope that created the session
-	release           string        // attrs.release of the session's updates
 	navs              []navEntry    // recent navigations, to pair transactions with breadcrumbs (A11)
 	crumbs            []crumbSeen   // event breadcrumbs emitted, to skip their copies on later events (A8)
 	httpSpans         []string      // span ids emitted as http.request, oldest first (A8)
