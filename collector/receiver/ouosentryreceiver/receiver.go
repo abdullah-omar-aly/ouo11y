@@ -224,7 +224,7 @@ func newReceiver(set receiver.Settings, cfg *Config) (*sentryReceiver, error) {
 		return nil, err
 	}
 	if r.replaySegs, err = meter.Int64Counter("ouo_sentry_replay_segments_total",
-		metric.WithDescription("Replay segments by ouo project and outcome: received, held, linked_replay_id, linked_user_id, linked_origin, linked_web_replay_id, then exactly one of sent, failed, no_session, ambiguous, conflict, incomplete, pending_full."),
+		metric.WithDescription("Replay segments by ouo project and outcome: received, held, linked_replay_id, linked_user_id, keyed_replay_id, then exactly one of sent, failed, incomplete."),
 		metric.WithUnit("{segment}")); err != nil {
 		return nil, err
 	}

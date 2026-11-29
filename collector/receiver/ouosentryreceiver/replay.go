@@ -418,6 +418,14 @@ func (r *sentryReceiver) flushPending(ctx context.Context) {
 	for k, list := range p.segs {
 		var keep []pendingSeg
 		for _, ps := range list {
+			// A replay already keyed by its replay id (an earlier segment
+			// expired, or the hold was full) keeps that key, even when its
+			// session became known meanwhile: one replay, one session.id.
+			if !ps.seg.web && r.webReplays.keyed(ps.j.project.OuoProjectID, ps.seg) {
+				keyed = append(keyed, ps)
+				p.n--
+				continue
+			}
 			sid, ok, how := r.resolveReplay(ps.j, ps.seg)
 			switch {
 			case ok && sid != "":

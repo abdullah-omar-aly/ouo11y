@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	phone     = "203.0.113.7,10.0.1.3" // origin key: X-Forwarded-For chain + peer, behind nginx
+	phone     = "203.0.113.7,10.0.1.3" // a phone behind nginx (X-Forwarded-For chain + peer)
 	otherNet  = "198.51.100.9,10.0.1.3"
 	appUserID = "13639" // the app's own user id: what replay_event.user.id carries once logged in
 )
@@ -24,6 +24,21 @@ func (x *tx) lost() []rec {
 	return out
 }
 
+// expireSeq ends the hold of the held segments with this segment id only.
+func (x *tx) expireSeq(t *testing.T, seq int) {
+	t.Helper()
+	x.r.pending.mu.Lock()
+	for _, l := range x.r.pending.segs {
+		for i := range l {
+			if l[i].seg.event.SegmentID == seq {
+				l[i].until = time.Now().Add(-time.Second)
+			}
+		}
+	}
+	x.r.pending.mu.Unlock()
+	x.r.flushPending(t.Context())
+}
+
 // expire makes every held segment past its hold and flushes them.
 func (x *tx) expire(t *testing.T) {
 	t.Helper()
@@ -36,6 +51,31 @@ func (x *tx) expire(t *testing.T) {
 	}
 	x.r.pending.mu.Unlock()
 	x.r.flushPending(t.Context())
+}
+
+// A keyed replay keeps its key when its session becomes known later (review of
+// PR 226): segment 0 expired and was keyed, segment 1 was still held when an
+// error envelope linked the replay id to the session.
+func TestReplayKeyedStaysKeyed(t *testing.T) {
+	x := newMuninnTx(t)
+	x.sendFrom(t, phone, hdr("sentry.cocoa"), replayItem(replay, 0, 1791972000000, appUserID))
+	x.sendFrom(t, phone, hdr("sentry.cocoa"), replayItem(replay, 1, 1791972005000, appUserID))
+	x.expireSeq(t, 0) // segment 0 is keyed by the replay id, segment 1 still waits
+	x.sendFrom(t, phone, hdr("sentry.cocoa"), item("session", session(sid1, true, "ok", 0, "2026-10-14T10:00:00Z")))
+	x.sendFrom(t, phone, hdr("sentry.cocoa"),
+		item("event", map[string]any{"event_id": "e1", "level": "error", "message": "x", "contexts": map[string]any{"replay": map[string]any{"replay_id": replay}}}),
+		item("session", session(sid1, false, "ok", 1, "2026-10-14T10:00:05Z")))
+	x.sendFrom(t, phone, hdr("sentry.cocoa"), replayItem(replay, 2, 1791972010000, appUserID))
+	x.expire(t)
+	cs := x.muninnChunks(t)
+	if len(cs) != 3 {
+		t.Fatalf("chunks: %d", len(cs))
+	}
+	for _, c := range cs {
+		if c.attrs["session.id"] != replay {
+			t.Errorf("segment %v under %v, want the replay id", c.attrs["ouo.replay.sequence"], c.attrs["session.id"])
+		}
+	}
 }
 
 // A logged-in user's replay: replay user.id is the app's id, the session's

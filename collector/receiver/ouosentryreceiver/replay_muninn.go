@@ -178,7 +178,7 @@ type webReplayState struct {
 }
 
 // keyed reports whether a mobile replay is already keyed by its own replay id
-// (rule 6a), and gives the segment the replay's masking when it has none.
+// (rule 6a). keyByReplay gives the segment the replay's masking.
 func (x *webReplays) keyed(project string, seg *replaySegment) bool {
 	x.mu.Lock()
 	defer x.mu.Unlock()
