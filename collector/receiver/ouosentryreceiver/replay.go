@@ -53,6 +53,7 @@ type replaySegment struct {
 	received    time.Time
 	os          string
 	resolvedSID string
+	resolvedHow string      // the rule that linked a held segment
 	resource    pcommon.Map // resource of the envelope, for breadcrumb records
 	sdkName     string
 	breadcrumbs []breadcrumb
@@ -275,15 +276,40 @@ type pendingSeg struct {
 	j     job
 	seg   *replaySegment
 	until time.Time
+	// ambiguous: the last try found several sessions by origin, so an expiry
+	// is counted as replay_ambiguous, not replay_unresolved.
+	ambiguous bool
 }
+
+// How a replay segment found its session (ouo_sentry_replay_segments_total
+// `outcome`, and the reason of an ouo.replay.lost record). Every segment the
+// bridge decodes ends in exactly one terminal outcome: sent, failed or one of
+// the lost ones; the linked_* outcomes say which rule linked it first.
+const (
+	replayReceived       = "received"
+	replayLinkedReplayID = "linked_replay_id"
+	replayLinkedUserID   = "linked_user_id"
+	replayLinkedOrigin   = "linked_origin"
+	replayLinkedWeb      = "linked_web_replay_id" // a browser replay with no session: its replay id stands for it
+	replayHeld           = "held"
+	replaySent           = "sent"
+	replayFailed         = "failed"
+	replayAmbiguous      = "ambiguous"
+	replayNoSession      = "no_session"
+	replayConflict       = "conflict"
+	replayIncomplete     = "incomplete"
+	replayPendingFull    = "pending_full"
+)
 
 // handleReplay resolves the session of a segment and emits it, or holds it.
 func (r *sentryReceiver) handleReplay(ctx context.Context, j job, seg *replaySegment) {
+	r.replayOutcome(ctx, j, replayReceived)
 	if !seg.web && (seg.videoMeta == nil || len(seg.video) < 8) {
 		r.drop(ctx, j.project.OuoProjectID, "replay_incomplete")
+		r.replayLost(ctx, j, seg, replayIncomplete)
 		return
 	}
-	sid, ok := r.resolveReplay(j, seg)
+	sid, ok, how := r.resolveReplay(j, seg)
 	if seg.web {
 		// A browser app that sends no session (no release set, or sessions
 		// off) still records: its replay id stands for the session. A browser
@@ -291,39 +317,60 @@ func (r *sentryReceiver) handleReplay(ctx context.Context, j job, seg *replaySeg
 		// keeps the session its first segment got: one replay, one session.id.
 		if !ok || sid == "" {
 			sid = seg.event.ReplayID
+			how = replayLinkedWeb
 		}
+		r.replayOutcome(ctx, j, how)
 		r.emitReplay(ctx, j, seg, r.webReplays.note(j.project.OuoProjectID, seg, sid))
 		return
 	}
 	if !ok {
-		r.holdReplay(ctx, j, seg)
+		r.holdReplay(ctx, j, seg, how == replayAmbiguous)
 		return
 	}
 	if sid == "" {
 		r.drop(ctx, j.project.OuoProjectID, "replay_conflict")
+		r.replayLost(ctx, j, seg, replayConflict)
 		return
 	}
+	r.replayOutcome(ctx, j, how)
 	r.emitReplay(ctx, j, seg, sid)
 }
 
 // resolveReplay returns the session id of a segment: through the learned
-// replay id, else through the device (rule 3). ok=false when unknown yet;
-// sid="" with ok=true when the session already holds another replay.
-func (r *sentryReceiver) resolveReplay(j job, seg *replaySegment) (string, bool) {
-	var sid string
-	var found bool
+// replay id, else through the device (rule 3), else through the network
+// origin and release (byOriginForReplay). ok=false when unknown yet, with
+// how=ambiguous when several sessions matched by origin; sid="" with ok=true
+// when the session already holds another replay. how names the rule.
+func (r *sentryReceiver) resolveReplay(j job, seg *replaySegment) (sid string, found bool, how string) {
 	r.state.withLock(func() {
 		st := r.state
 		project := j.project.OuoProjectID
+		at := firstTime(seg.startedAt, seg.event.Timestamp.Time)
 		x := st.byReplayID(project, seg.event.ReplayID)
+		how = replayLinkedReplayID
 		if x == nil && seg.event.User != nil {
-			at := firstTime(seg.startedAt, seg.event.Timestamp.Time)
 			if c := st.byDeviceForReplay(project, string(seg.event.User.ID), at); c != nil {
 				x = c
+				how = replayLinkedUserID
 				st.learnReplay(c, seg.event.ReplayID)
 			}
 		}
+		if x == nil && !seg.web {
+			c, n := st.byOriginForReplay(project, j.originKey(), seg.event.Release, at)
+			if c == nil {
+				if n > 1 {
+					how = replayAmbiguous
+				} else {
+					how = replayNoSession
+				}
+				return
+			}
+			x = c
+			how = replayLinkedOrigin
+			st.learnReplay(c, seg.event.ReplayID)
+		}
 		if x == nil {
+			how = replayNoSession
 			return
 		}
 		found = true
@@ -340,49 +387,63 @@ func (r *sentryReceiver) resolveReplay(j job, seg *replaySegment) (string, bool)
 			seg.masked = x.replayMasked
 		}
 	})
-	return sid, found
+	return sid, found, how
 }
 
-func (r *sentryReceiver) holdReplay(ctx context.Context, j job, seg *replaySegment) {
+func (r *sentryReceiver) holdReplay(ctx context.Context, j job, seg *replaySegment, ambiguous bool) {
 	hold := r.cfg.State.ReplayHold
 	if hold <= 0 {
 		hold = 10 * time.Minute
 	}
 	p := &r.pending
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.segs == nil {
 		p.segs = map[string][]pendingSeg{}
 	}
 	if p.n >= maxPendingReplays {
+		p.mu.Unlock()
 		r.drop(ctx, j.project.OuoProjectID, "replay_unresolved")
+		r.replayLost(ctx, j, seg, replayPendingFull)
 		return
 	}
 	k := j.project.OuoProjectID + "/" + seg.event.ReplayID
-	p.segs[k] = append(p.segs[k], pendingSeg{j: j, seg: seg, until: time.Now().Add(hold)})
+	p.segs[k] = append(p.segs[k], pendingSeg{j: j, seg: seg, until: time.Now().Add(hold), ambiguous: ambiguous})
 	p.n++
+	p.mu.Unlock()
+	r.replayOutcome(ctx, j, replayHeld)
 }
 
 // flushPending retries held segments after the state changed, and drops
 // expired ones.
 func (r *sentryReceiver) flushPending(ctx context.Context) {
+	type lost struct {
+		ps     pendingSeg
+		reason string
+	}
 	p := &r.pending
 	p.mu.Lock()
 	var ready []pendingSeg
+	var dropped []lost
 	now := time.Now()
 	for k, list := range p.segs {
 		var keep []pendingSeg
 		for _, ps := range list {
-			sid, ok := r.resolveReplay(ps.j, ps.seg)
+			sid, ok, how := r.resolveReplay(ps.j, ps.seg)
 			switch {
 			case ok && sid != "":
 				ps.seg.resolvedSID = sid
+				ps.seg.resolvedHow = how
 				ready = append(ready, ps)
 			case ok:
-				r.drop(ctx, ps.j.project.OuoProjectID, "replay_conflict")
+				dropped = append(dropped, lost{ps, replayConflict})
 			case now.After(ps.until):
-				r.drop(ctx, ps.j.project.OuoProjectID, "replay_unresolved")
+				reason := replayNoSession
+				if ps.ambiguous || how == replayAmbiguous {
+					reason = replayAmbiguous
+				}
+				dropped = append(dropped, lost{ps, reason})
 			default:
+				ps.ambiguous = how == replayAmbiguous
 				keep = append(keep, ps)
 				continue
 			}
@@ -395,7 +456,19 @@ func (r *sentryReceiver) flushPending(ctx context.Context) {
 		}
 	}
 	p.mu.Unlock()
+	for _, d := range dropped {
+		switch d.reason {
+		case replayConflict:
+			r.drop(ctx, d.ps.j.project.OuoProjectID, "replay_conflict")
+		case replayAmbiguous:
+			r.drop(ctx, d.ps.j.project.OuoProjectID, "replay_ambiguous")
+		default:
+			r.drop(ctx, d.ps.j.project.OuoProjectID, "replay_unresolved")
+		}
+		r.replayLost(ctx, d.ps.j, d.ps.seg, d.reason)
+	}
 	for _, ps := range ready {
+		r.replayOutcome(ctx, ps.j, ps.seg.resolvedHow)
 		r.emitReplay(ctx, ps.j, ps.seg, ps.seg.resolvedSID)
 	}
 }
@@ -404,12 +477,16 @@ func (r *sentryReceiver) flushPending(ctx context.Context) {
 func (r *sentryReceiver) emitReplay(ctx context.Context, j job, seg *replaySegment, sid string) {
 	if r.muninnWire() {
 		if r.emitReplayMuninn(ctx, j, seg, sid) {
+			r.replayOutcome(ctx, j, replaySent)
 			r.emitBreadcrumbs(ctx, j, seg, sid)
+		} else {
+			r.replayOutcome(ctx, j, replayFailed)
 		}
 		return
 	}
 	logsNext, _ := r.consumers()
 	if logsNext == nil {
+		r.replayOutcome(ctx, j, replayFailed)
 		return
 	}
 	vm := seg.videoMeta
@@ -448,6 +525,7 @@ func (r *sentryReceiver) emitReplay(ctx context.Context, j job, seg *replaySegme
 	body, err := json.Marshal(c)
 	if err != nil {
 		r.drop(ctx, j.project.OuoProjectID, "replay_encode")
+		r.replayOutcome(ctx, j, replayFailed)
 		return
 	}
 
@@ -472,6 +550,9 @@ func (r *sentryReceiver) emitReplay(ctx context.Context, j job, seg *replaySegme
 	if err := logsNext.ConsumeLogs(client.NewContext(ctx, j.clientInfo()), ld); err != nil {
 		r.drop(ctx, j.project.OuoProjectID, "consumer_replay")
 		r.set.Logger.Debug("replay chunk rejected by the pipeline", zap.Error(err))
+		r.replayOutcome(ctx, j, replayFailed)
+	} else {
+		r.replayOutcome(ctx, j, replaySent)
 	}
 	r.emitBreadcrumbs(ctx, j, seg, sid)
 }

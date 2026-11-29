@@ -120,6 +120,7 @@ type sentryReceiver struct {
 	upstreamDur metric.Float64Histogram
 	items       metric.Int64Counter
 	dropped     metric.Int64Counter
+	replaySegs  metric.Int64Counter
 	mirrorReqs  metric.Int64Counter
 	mirrorDur   metric.Float64Histogram
 
@@ -220,6 +221,11 @@ func newReceiver(set receiver.Settings, cfg *Config) (*sentryReceiver, error) {
 	if r.dropped, err = meter.Int64Counter("ouo_sentry_translate_dropped_total",
 		metric.WithDescription("Envelopes or items the translator dropped, by reason."),
 		metric.WithUnit("{envelope}")); err != nil {
+		return nil, err
+	}
+	if r.replaySegs, err = meter.Int64Counter("ouo_sentry_replay_segments_total",
+		metric.WithDescription("Replay segments by ouo project and outcome: received, held, linked_replay_id, linked_user_id, linked_origin, linked_web_replay_id, then exactly one of sent, failed, no_session, ambiguous, conflict, incomplete, pending_full."),
+		metric.WithUnit("{segment}")); err != nil {
 		return nil, err
 	}
 	if r.mirrorReqs, err = meter.Int64Counter("ouo_sentry_mirror_requests_total",
