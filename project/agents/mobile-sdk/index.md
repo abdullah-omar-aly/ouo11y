@@ -13,6 +13,7 @@ Owns the decisions of the ouo mobile SDK roadmap ([roadmap.md](../../kb-archive/
   - [2026-10-30-w4-signals.md](summaries/2026-10-30-w4-signals.md) W4: app hangs, foreground terminations, TTFD and error context
   - [2026-10-31-w8-native-ios-part1.md](summaries/2026-10-31-w8-native-ios-part1.md) W8 part 1: the native iOS SDK `OuoSDK`
   - [2026-10-31-w8-native-ios-part2.md](summaries/2026-10-31-w8-native-ios-part2.md) W8 part 2: screens, taps, SwiftUI masking, the native example and its suite
+  - [2026-11-30-w10-flutter-batch-2.md](summaries/2026-11-30-w10-flutter-batch-2.md) W10 Flutter batch 2: the first event from Dart
 - `verify/` reproducible checks
   - [w7-dsym-e2e.sh](verify/w7-dsym-e2e.sh) a real `OuoCrashProbe` crash through the collector, dSYM upload with the CLI, rum-api frames compared with `atos -i`
   - [w4-signals-sim.sh](verify/w4-signals-sim.sh) the real hang watchdog and termination check in examples/ouo-mobile on a simulator: a 3 s block, a stutter, a simulated out-of-memory kill, kills in the background and the foreground, read back from rum-api
