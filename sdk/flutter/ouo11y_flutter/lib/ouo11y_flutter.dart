@@ -1,8 +1,5 @@
+/// ouo11y Real User Monitoring for Flutter: OpenTelemetry sessions and events, sent to an
+/// ouo collector over OTLP/HTTP.
+library;
 
-import 'ouo11y_flutter_platform_interface.dart';
-
-class Ouo11yFlutter {
-  Future<String?> getPlatformVersion() {
-    return Ouo11yFlutterPlatform.instance.getPlatformVersion();
-  }
-}
+export 'src/ouo.dart' show Ouo;

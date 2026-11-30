@@ -1,58 +1,87 @@
-import 'package:flutter/material.dart';
-import 'dart:async';
+import 'dart:io' show Platform;
 
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:ouo11y_flutter/ouo11y_flutter.dart';
 
+// The local stack's dev project (deploy/compose/.env.example; the token is public by design).
+// Override at build time, for example on a phone:
+//   flutter run --dart-define=OUO_ENDPOINT=http://192.168.1.20:4318
+const _endpoint = String.fromEnvironment('OUO_ENDPOINT');
+const _projectId = String.fromEnvironment(
+  'OUO_PROJECT_ID',
+  defaultValue: 'demo',
+);
+const _projectToken = String.fromEnvironment(
+  'OUO_PROJECT_TOKEN',
+  defaultValue: 'pt_dev_demo_0000000000000000',
+);
+const _environment = String.fromEnvironment('OUO_ENV', defaultValue: 'local');
+
 void main() {
+  Ouo.init(
+    // The iOS simulator shares the Mac's localhost; the Android emulator reaches it at 10.0.2.2.
+    endpoint: _endpoint.isNotEmpty
+        ? _endpoint
+        : Platform.isAndroid
+        ? 'http://10.0.2.2:4318'
+        : 'http://localhost:4318',
+    projectId: _projectId,
+    projectToken: _projectToken,
+    serviceName: 'flutter-example',
+    serviceVersion: '1.0.0',
+    environment: _environment,
+    debug: kDebugMode,
+  );
   runApp(const MyApp());
 }
 
-class MyApp extends StatefulWidget {
+class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
   @override
-  State<MyApp> createState() => _MyAppState();
+  Widget build(BuildContext context) {
+    return const MaterialApp(title: 'ouo11y_flutter example', home: HomePage());
+  }
 }
 
-class _MyAppState extends State<MyApp> {
-  String _platformVersion = 'Unknown';
-  final _ouo11yFlutterPlugin = Ouo11yFlutter();
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
 
   @override
-  void initState() {
-    super.initState();
-    initPlatformState();
-  }
+  State<HomePage> createState() => _HomePageState();
+}
 
-  // Platform messages are asynchronous, so we initialize in an async method.
-  Future<void> initPlatformState() async {
-    String platformVersion;
-    // Platform messages may fail, so we use a try/catch PlatformException.
-    // We also handle the message potentially returning null.
-    try {
-      platformVersion =
-          await _ouo11yFlutterPlugin.getPlatformVersion() ?? 'Unknown platform version';
-    } on PlatformException {
-      platformVersion = 'Failed to get platform version.';
-    }
+class _HomePageState extends State<HomePage> {
+  int _sent = 0;
 
-    // If the widget was removed from the tree while the asynchronous platform
-    // message was in flight, we want to discard the reply rather than calling
-    // setState to update our non-existent appearance.
-    if (!mounted) return;
-
-    setState(() {
-      _platformVersion = platformVersion;
-    });
+  void _sendEvent() {
+    setState(() => _sent++);
+    Ouo.recordEvent(
+      'button.tapped',
+      attributes: {'button': 'send', 'count': _sent},
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Plugin example app')),
-        body: Center(child: Text('Running on: $_platformVersion\n')),
+    return Scaffold(
+      appBar: AppBar(title: const Text('ouo11y_flutter example')),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 16,
+          children: [
+            const Text('Session'),
+            SelectableText(Ouo.getSessionId() ?? 'SDK not started'),
+            Text('Events sent: $_sent'),
+            FilledButton(
+              key: const Key('send-event'),
+              onPressed: _sendEvent,
+              child: const Text('Send event'),
+            ),
+          ],
+        ),
       ),
     );
   }
