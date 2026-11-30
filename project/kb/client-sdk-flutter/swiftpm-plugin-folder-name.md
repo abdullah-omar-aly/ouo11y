@@ -34,6 +34,6 @@ The copy at `…/sdk/flutter/` failed with the error above (link `.packages/flut
 
 Not checked: an app that takes the plugin from the pub cache, where the folder is `<package>-<version>`. Published plugins build, so the failing override is likely specific to the path dependency of a plugin's own example app.
 
-## Related: HTTP in Flutter tests
+## Related
 
-`testWidgets` (any test that initialises the Flutter test binding) replaces `HttpOverrides.global` with a mock whose every response is 400 (`flutter_test/lib/src/_binding_io.dart`). Tests that talk to an in-process fake collector over loopback must use plain `test()`, as `sdk/flutter/ouo11y_flutter/test/` does.
+Testing the plugin (the test binding's fake HTTP, Mockito and `Context` on Java 21): [testing.md](testing.md).

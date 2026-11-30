@@ -4,4 +4,5 @@ How the Flutter SDK (W10 of the [mobile SDK roadmap](../../kb-archive/mobile-sdk
 
 | Path | Question it answers |
 |---|---|
-| [swiftpm-plugin-folder-name.md](swiftpm-plugin-folder-name.md) | Why must the plugin live in `sdk/flutter/ouo11y_flutter` and not `sdk/flutter`, how to check a layout in seconds, and why tests against a fake collector cannot use `testWidgets`? |
+| [swiftpm-plugin-folder-name.md](swiftpm-plugin-folder-name.md) | Why must the plugin live in `sdk/flutter/ouo11y_flutter` and not `sdk/flutter`, and how to check a layout in seconds? |
+| [testing.md](testing.md) | Why does every HTTP request answer 400 in a test with Flutter's binding, why can the template's Mockito not mock `Context` on Java 21, and what works instead? |
