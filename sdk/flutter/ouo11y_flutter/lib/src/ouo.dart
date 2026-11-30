@@ -1,12 +1,16 @@
+import 'dart:io' show Directory;
+
 import 'package:flutter/foundation.dart';
 
 import 'attributes.dart';
+import 'native.dart' as native;
 import 'otlp_json.dart';
 import 'session/ids.dart';
 import 'telemetry/resource.dart';
 import 'transport/log_batcher.dart';
 import 'transport/otlp_log_exporter.dart';
 import 'transport/outbox.dart';
+import 'transport/outbox_files.dart';
 
 /// Writes a debug diagnostic (spec ERR-8: only when `debug` is on, never a record payload or the
 /// project token).
@@ -19,8 +23,14 @@ typedef _Diagnose = void Function(String message);
 abstract final class Ouo {
   static _Rum? _rum;
 
+  /// The directory the next [init] keeps its files in, instead of the one the native side
+  /// gives; for tests, which have no native side.
+  @visibleForTesting
+  static String? storageDirectoryForTesting;
+
   /// Starts the SDK and its first session (`session.start`). Returns at once; nothing waits for
-  /// the network (spec LIF-2).
+  /// the network or the disk (spec LIF-2). Starts Flutter's binding if the app has not yet
+  /// (`WidgetsFlutterBinding.ensureInitialized`), so it can be called first thing in `main()`.
   ///
   /// [endpoint] is the collector's OTLP/HTTP base URL, for example `http://localhost:4318` (the
   /// Android emulator reaches the host at `http://10.0.2.2:4318`). [projectId] and
@@ -76,7 +86,12 @@ abstract final class Ouo {
         onTooLarge: (count) =>
             diagnose('$count records over the request size dropped'),
       );
-      _rum = _Rum(exporter, serviceVersion, diagnose)..start();
+      _rum = _Rum(
+        exporter,
+        _outboxFiles(storageDirectoryForTesting),
+        serviceVersion,
+        diagnose,
+      )..start();
     } catch (e) {
       diagnose('init failed: ${e.runtimeType}');
     }
@@ -138,6 +153,13 @@ abstract final class Ouo {
 /// How long [Ouo.flush] waits (`exportTimeoutMillis` of `@ouo11y/react-native`).
 const _flushDeadline = Duration(seconds: 10);
 
+/// The outbox's folder, `<storage directory>/otlp`; null when there is no storage directory
+/// (the outbox then keeps requests in memory).
+Future<OutboxFiles?> _outboxFiles(String? override) async {
+  final base = override ?? await native.storageDirectory();
+  return base == null ? null : OutboxFiles(Directory('$base/otlp'));
+}
+
 /// `<endpoint>/v1/logs`, or null when [endpoint] is not an absolute http(s) URL.
 Uri? _logsUrl(String endpoint) {
   final base = endpoint.trim().replaceFirst(RegExp(r'/+$'), '');
@@ -151,16 +173,20 @@ Uri? _logsUrl(String endpoint) {
 }
 
 /// The running SDK: one session. Events are batched, each batch is encoded into requests, and
-/// the outbox sends them, retrying what may succeed later.
+/// the outbox writes them to disk and sends them, retrying what may succeed later.
 class _Rum {
-  _Rum(this.exporter, this.serviceVersion, this.diagnose)
-    : sessionId = newSessionId() {
+  _Rum(
+    this.exporter,
+    Future<OutboxFiles?> files,
+    this.serviceVersion,
+    this.diagnose,
+  ) : sessionId = newSessionId() {
     batcher = LogBatcher(
       _export,
       onDropped: (count) =>
           diagnose('queue full: the $count oldest records dropped'),
     );
-    outbox = Outbox(exporter.send, log: diagnose);
+    outbox = Outbox(exporter.send, files: files, log: diagnose);
   }
 
   final OtlpLogExporter exporter;
@@ -238,7 +264,7 @@ class _Rum {
   Future<void> _export(List<LogRecord> batch) async {
     try {
       for (final body in await exporter.encode(batch)) {
-        outbox.put(body);
+        await outbox.put(body);
       }
     } catch (_) {
       // encode and put never throw; a failing diagnostic must not reach the app's zone

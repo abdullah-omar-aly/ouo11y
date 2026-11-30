@@ -2,28 +2,40 @@ import Flutter
 import UIKit
 import XCTest
 
-// If your plugin has been explicitly set to "type: .dynamic" in the Package.swift,
-// you will need to add your plugin as a dependency of RunnerTests within Xcode.
-
 @testable import ouo11y_flutter
 
-// This demonstrates a simple unit test of the Swift portion of this plugin's implementation.
-//
-// See https://developer.apple.com/documentation/xctest for more information about using XCTest.
+// Unit tests of the Swift half, run from Xcode (the Runner scheme's test action).
 
 class RunnerTests: XCTestCase {
 
-  func testGetPlatformVersion() {
-    let plugin = Ouo11yFlutterPlugin()
+  func testStorageDirectoryIsCreatedAndExcludedFromBackup() throws {
+    let dir = try XCTUnwrap(Ouo11yFlutterPlugin.storageDirectory())
 
-    let call = FlutterMethodCall(methodName: "getPlatformVersion", arguments: [])
+    XCTAssertTrue(dir.path.hasSuffix("Application Support/ouo/flutter"))
+    var isDirectory: ObjCBool = false
+    XCTAssertTrue(FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDirectory))
+    XCTAssertTrue(isDirectory.boolValue)
+    let values = try dir.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    XCTAssertEqual(values.isExcludedFromBackup, true)
+  }
 
-    let resultExpectation = expectation(description: "result block must be called.")
-    plugin.handle(call) { result in
-      XCTAssertEqual(result as! String, "iOS " + UIDevice.current.systemVersion)
-      resultExpectation.fulfill()
+  func testStorageDirectoryAnswersOverTheChannel() {
+    let call = FlutterMethodCall(methodName: "storageDirectory", arguments: nil)
+    let answered = expectation(description: "the channel answers")
+    Ouo11yFlutterPlugin().handle(call) { result in
+      XCTAssertEqual(result as? String, Ouo11yFlutterPlugin.storageDirectory()?.path)
+      answered.fulfill()
+    }
+    waitForExpectations(timeout: 2)
+  }
+
+  func testUnknownMethodIsNotImplemented() {
+    let call = FlutterMethodCall(methodName: "nope", arguments: nil)
+    let answered = expectation(description: "the channel answers")
+    Ouo11yFlutterPlugin().handle(call) { result in
+      XCTAssertTrue(result as AnyObject === FlutterMethodNotImplemented as AnyObject)
+      answered.fulfill()
     }
     waitForExpectations(timeout: 1)
   }
-
 }

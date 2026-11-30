@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -17,14 +18,20 @@ Future<void> _quiet() =>
 
 void main() {
   late FakeCollector collector;
+  late Directory storage;
 
   setUp(() async {
     collector = FakeCollector();
     await collector.start();
+    // Tests have no native half: each gets its own storage directory.
+    storage = await Directory.systemTemp.createTemp('ouo_test');
+    Ouo.storageDirectoryForTesting = storage.path;
   });
   tearDown(() async {
     Ouo.resetForTesting();
+    Ouo.storageDirectoryForTesting = null;
     await collector.stop();
+    await storage.delete(recursive: true);
   });
 
   void init({
@@ -211,6 +218,44 @@ void main() {
       ['third'],
     ]);
   });
+
+  test(
+    'C11.1: what a run could not send, the next run sends after a relaunch',
+    () async {
+      // Run 1: the collector is down. The events wait on disk; then the app is killed.
+      final port = collector.logsUrl.port;
+      await collector.stop();
+      init(endpoint: 'http://127.0.0.1:$port');
+      final firstSession = Ouo.getSessionId();
+      Ouo.recordEvent('offline.tap');
+      await Ouo.flush();
+      Ouo.resetForTesting();
+      expect(
+        storage.listSync(recursive: true).whereType<File>(),
+        isNotEmpty,
+        reason: 'the request is on disk',
+      );
+
+      // Run 2: the collector is back; the same storage directory.
+      collector = FakeCollector();
+      await collector.start();
+      init();
+      await Ouo.flush();
+
+      final logs = collector.logs;
+      expect(
+        logs
+            .where((l) => l.attributes['session.id'] == firstSession)
+            .map((l) => l.eventName),
+        ['session.start', 'offline.tap'],
+      );
+      expect(
+        logs.where((l) => l.attributes['session.id'] == Ouo.getSessionId()),
+        hasLength(1),
+        reason: 'the new run sends its own session.start too',
+      );
+    },
+  );
 
   test('events leave together, within a second, without flush', () async {
     init();

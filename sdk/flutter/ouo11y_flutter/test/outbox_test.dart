@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ouo11y_flutter/src/transport/otlp_log_exporter.dart';
 import 'package:ouo11y_flutter/src/transport/outbox.dart';
+import 'package:ouo11y_flutter/src/transport/outbox_files.dart';
 
 /// A [Random] whose doubles are always [value]: backoffs become exact.
 class _Fixed implements Random {
@@ -244,5 +246,135 @@ void main() {
       expect([0, 429, 502, 503, 504].every(retryable), isTrue);
       expect([200, 400, 408, 500, 501, 505].any(retryable), isFalse);
     });
+  });
+
+  group('on disk', () {
+    late Directory dir;
+    setUp(() async => dir = await Directory.systemTemp.createTemp('outbox'));
+    tearDown(() => dir.delete(recursive: true));
+
+    Outbox onDisk(_Collector c, {int maxEntries = 500, int Function()? now}) =>
+        Outbox(
+          c.send,
+          files: Future.value(OutboxFiles(dir)),
+          maxEntries: maxEntries,
+          retryInitial: const Duration(hours: 1),
+          random: _Fixed(1),
+          now: now,
+        );
+
+    /// The request files in the folder, oldest first, with their content.
+    Future<List<String>> stored() async {
+      final files = (await dir.list().toList()).whereType<File>().toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+      return [for (final f in files) await f.readAsString()];
+    }
+
+    /// Writes a request file as an earlier run would have left it.
+    Future<void> leftBehind(int stamp, String body) =>
+        File('${dir.path}/${OutboxFiles.nameFor(stamp, 1)}')
+            .writeAsString(body);
+
+    test(
+      'a request is on disk while it is sent and deleted once answered',
+      () async {
+        collector.holds['a'] = Completer<void>();
+        final o = onDisk(collector);
+        final put = o.put(_b('a'));
+        await put; // put completes once the request is on disk
+        expect(await stored(), ['a']);
+
+        collector.holds['a']!.complete();
+        await o.drain();
+        await _wait(20); // the delete runs after the answer
+        expect(await stored(), isEmpty);
+        expect(o.persistent, isTrue);
+      },
+    );
+
+    test('what a killed run could not send, the next run sends, oldest first (C11.1)', () async {
+      // Run 1: offline. The requests stay on disk; then the app is killed.
+      final offline = _Collector()..answer = (_, _) => const SendResult(0);
+      final run1 = onDisk(offline);
+      await run1.put(_b('a'));
+      await run1.put(_b('b'));
+      await run1.drain();
+      run1.stop();
+      expect(await stored(), ['a', 'b']);
+
+      // Run 2: online. It loads them and sends them before anything new.
+      final run2 = onDisk(collector);
+      await run2.ready;
+      await run2.put(_b('c'));
+      await run2.drain();
+      await _wait(20);
+
+      expect(collector.sent, ['a', 'b', 'c']);
+      expect(await stored(), isEmpty);
+    });
+
+    test('a write cut short by a kill is deleted, never sent', () async {
+      await leftBehind(1000, 'whole');
+      await File('${dir.path}/${OutboxFiles.nameFor(1001, 2)}.tmp')
+          .writeAsString('half');
+
+      final o = onDisk(collector);
+      await o.ready;
+      await o.drain();
+      await _wait(20);
+
+      expect(collector.sent, ['whole']);
+      expect(await dir.list().toList(), isEmpty);
+    });
+
+    test('names keep put order when the clock moves back (N77)', () async {
+      // A file stamped far ahead, then a clock that went back: the new request still sorts after.
+      await leftBehind(9000000000000, 'old');
+      final offline = _Collector()..answer = (_, _) => const SendResult(0);
+      final clock = [5000, 1000];
+      final run1 = onDisk(offline, now: () => clock.removeAt(0));
+      await run1.put(_b('new1'));
+      await run1.put(_b('new2'));
+      await run1.drain();
+      run1.stop();
+      expect(await stored(), ['old', 'new1', 'new2']);
+
+      final run2 = onDisk(collector);
+      await run2.ready;
+      await run2.drain();
+      expect(collector.sent, ['old', 'new1', 'new2']);
+    });
+
+    test(
+      'stored requests beyond the bounds are dropped oldest first, files too',
+      () async {
+        await leftBehind(1000, 'r1');
+        await leftBehind(1001, 'r2');
+        await leftBehind(1002, 'r3');
+
+        final o = onDisk(collector, maxEntries: 2);
+        await o.ready;
+        await o.drain();
+        await _wait(20);
+
+        expect(collector.sent, ['r2', 'r3']);
+        expect(await stored(), isEmpty);
+      },
+    );
+
+    test(
+      'a directory that cannot be used keeps requests in memory, still sent',
+      () async {
+        final o = Outbox(
+          collector.send,
+          files: Future.value(OutboxFiles(Directory('/dev/null/ouo'))),
+        );
+        await o.put(_b('a'));
+        await o.drain();
+
+        expect(o.persistent, isFalse);
+        expect(collector.sent, ['a']);
+      },
+    );
   });
 }
