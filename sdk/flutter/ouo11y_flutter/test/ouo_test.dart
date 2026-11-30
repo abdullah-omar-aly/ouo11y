@@ -186,6 +186,32 @@ void main() {
     expect(Ouo.getSessionId(), matches(_sessionId));
   });
 
+  test('C11.3: a 500 is sent once, a 503 again until accepted, a later event arrives', () async {
+    var requests = 0;
+    collector.answer = (request) async {
+      request.response.statusCode = switch (++requests) {
+        1 => 500,
+        2 => 503,
+        _ => 200,
+      };
+      await request.response.close();
+    };
+
+    init();
+    await Ouo.flush(); // session.start: 500, final, dropped
+    Ouo.recordEvent('second');
+    await Ouo.flush(); // second: 503, kept and retried
+    Ouo.recordEvent('third');
+    await Ouo.flush(); // the retry of second is accepted, then third
+
+    expect(collector.requests.map((r) => r.eventNames), [
+      ['session.start'],
+      ['second'],
+      ['second'],
+      ['third'],
+    ]);
+  });
+
   test('events leave together, within a second, without flush', () async {
     init();
     Ouo.recordEvent('first');

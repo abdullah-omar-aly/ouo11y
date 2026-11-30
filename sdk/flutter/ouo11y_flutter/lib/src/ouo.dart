@@ -6,6 +6,7 @@ import 'session/ids.dart';
 import 'telemetry/resource.dart';
 import 'transport/log_batcher.dart';
 import 'transport/otlp_log_exporter.dart';
+import 'transport/outbox.dart';
 
 /// Writes a debug diagnostic (spec ERR-8: only when `debug` is on, never a record payload or the
 /// project token).
@@ -109,11 +110,15 @@ abstract final class Ouo {
     }
   }
 
-  /// Sends what is queued now rather than within the next second. Completes when it was sent
-  /// (or failed), at the latest after 10 s; never throws (spec API-2: waiting is asynchronous).
+  /// Sends what is queued now rather than within the next second, and retries at once what
+  /// waits for a retry. Completes when everything was sent or a request has to wait (offline, the
+  /// collector busy), at the latest after 10 s; never throws (spec API-2: waiting is
+  /// asynchronous).
   static Future<void> flush() async {
     try {
-      await _rum?.batcher.flush().timeout(_flushDeadline, onTimeout: () {});
+      final rum = _rum;
+      if (rum == null) return;
+      await rum.flush().timeout(_flushDeadline, onTimeout: () {});
     } catch (_) {
       // nothing to report to the app
     }
@@ -125,6 +130,7 @@ abstract final class Ouo {
     final rum = _rum;
     _rum = null;
     rum?.batcher.close();
+    rum?.outbox.stop();
     rum?.exporter.close();
   }
 }
@@ -144,7 +150,8 @@ Uri? _logsUrl(String endpoint) {
   return Uri.parse('$base/v1/logs');
 }
 
-/// The running SDK: one session; events are batched, then exported.
+/// The running SDK: one session. Events are batched, each batch is encoded into requests, and
+/// the outbox sends them, retrying what may succeed later.
 class _Rum {
   _Rum(this.exporter, this.serviceVersion, this.diagnose)
     : sessionId = newSessionId() {
@@ -153,6 +160,7 @@ class _Rum {
       onDropped: (count) =>
           diagnose('queue full: the $count oldest records dropped'),
     );
+    outbox = Outbox(exporter.send, log: diagnose);
   }
 
   final OtlpLogExporter exporter;
@@ -160,6 +168,13 @@ class _Rum {
   final _Diagnose diagnose;
   final String sessionId;
   late final LogBatcher batcher;
+  late final Outbox outbox;
+
+  /// What waits in the batcher becomes requests, then the outbox sends what it holds.
+  Future<void> flush() async {
+    await batcher.flush();
+    await outbox.drain();
+  }
 
   /// `session.start`, as `@ouo11y/react-native` writes it.
   void start() {
@@ -218,16 +233,15 @@ class _Rum {
     batcher.add(record);
   }
 
-  /// One batch; what fails is dropped until retries and the disk outbox come.
+  /// One batch, encoded into requests and handed to the outbox. Done once queued: from then on
+  /// the outbox owns the requests and their retries.
   Future<void> _export(List<LogRecord> batch) async {
     try {
-      for (final result in await exporter.export(batch)) {
-        if (!result.accepted || result.rejected > 0) {
-          diagnose('export of ${batch.length} records: $result');
-        }
+      for (final body in await exporter.encode(batch)) {
+        outbox.put(body);
       }
     } catch (_) {
-      // export never throws; a failing diagnostic must not reach the app's zone
+      // encode and put never throw; a failing diagnostic must not reach the app's zone
     }
   }
 }

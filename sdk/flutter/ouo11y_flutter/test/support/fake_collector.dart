@@ -18,6 +18,14 @@ class ReceivedRequest {
   /// The body as OTLP/JSON.
   Map<String, Object?> get json =>
       jsonDecode(utf8.decode(gzip.decode(body))) as Map<String, Object?>;
+
+  /// The `eventName` of each log record in the request, in order.
+  List<Object?> get eventNames => [
+    for (final rl in json['resourceLogs'] as List)
+      for (final sl in (rl as Map)['scopeLogs'] as List)
+        for (final record in (sl as Map)['logRecords'] as List)
+          (record as Map)['eventName'],
+  ];
 }
 
 /// One log record of an OTLP/JSON request, with its resource; attribute values decoded
