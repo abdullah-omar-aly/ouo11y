@@ -27,7 +27,11 @@ void main() {
   });
   tearDown(() => collector.stop());
 
-  OtlpLogExporter exporter({Duration timeout = sendTimeout}) => OtlpLogExporter(
+  OtlpLogExporter exporter({
+    Duration timeout = sendTimeout,
+    int maxRequestBytes = defaultMaxRequestBytes,
+    void Function(int)? onTooLarge,
+  }) => OtlpLogExporter(
     url: collector.logsUrl,
     headers: {
       'Authorization': basicAuthorization(
@@ -37,6 +41,14 @@ void main() {
     },
     resource: resource,
     timeout: timeout,
+    maxRequestBytes: maxRequestBytes,
+    onTooLarge: onTooLarge,
+  );
+
+  /// A record whose encoding is a little over [bytes] long.
+  LogRecord sized(int i, int bytes) => LogRecord(
+    time: DateTime.fromMillisecondsSinceEpoch(1700000000000),
+    body: 'r$i ${'x' * bytes}',
   );
 
   test('basicAuthorization gives the dev project header', () {
@@ -49,11 +61,11 @@ void main() {
   test(
     'posts the gzip OTLP/JSON body to /v1/logs with the credential',
     () async {
-      final result = await exporter().export([record]);
+      final [result] = await exporter().export([record]);
 
-      expect(result?.status, 200);
-      expect(result?.accepted, isTrue);
-      expect(result?.rejected, 0);
+      expect(result.status, 200);
+      expect(result.accepted, isTrue);
+      expect(result.rejected, 0);
       final request = collector.requests.single;
       expect(request.method, 'POST');
       expect(request.path, '/v1/logs');
@@ -80,9 +92,48 @@ void main() {
   );
 
   test('an empty export sends nothing', () async {
-    expect(await exporter().export([]), isNull);
+    expect(await exporter().export([]), isEmpty);
     expect(collector.requests, isEmpty);
   });
+
+  test(
+    'a batch over maxRequestBytes is split in halves until each fits',
+    () async {
+      const max = 2000;
+      final records = [for (var i = 0; i < 8; i++) sized(i, 300)];
+
+      final results = await exporter(maxRequestBytes: max).export(records);
+
+      expect(results.length, greaterThan(1));
+      expect(results.every((r) => r.accepted), isTrue);
+      for (final request in collector.requests) {
+        expect(gzip.decode(request.body).length, lessThanOrEqualTo(max));
+      }
+      // Every record arrived once, in order.
+      expect(
+        collector.logs.map((l) => (l.record['body'] as Map)['stringValue']),
+        [for (final r in records) r.body],
+      );
+    },
+  );
+
+  test(
+    'a record that alone is over maxRequestBytes is dropped and counted',
+    () async {
+      var tooLarge = 0;
+      final results = await exporter(
+        maxRequestBytes: 2000,
+        onTooLarge: (n) => tooLarge += n,
+      ).export([sized(0, 100), sized(1, 5000), sized(2, 100)]);
+
+      expect(tooLarge, 1);
+      expect(results.every((r) => r.accepted), isTrue);
+      expect(
+        collector.logs.map((l) => (l.record['body'] as Map)['stringValue']),
+        [sized(0, 100).body, sized(2, 100).body],
+      );
+    },
+  );
 
   test('reads Retry-After from a retryable answer', () async {
     collector.answer = (request) async {
@@ -144,7 +195,7 @@ void main() {
     final e = exporter()..close();
 
     expect((await e.send('{}')).status, 0);
-    expect((await e.export([record]))?.status, 0);
+    expect((await e.export([record])).single.status, 0);
   });
 
   test('parseRetryAfter', () {

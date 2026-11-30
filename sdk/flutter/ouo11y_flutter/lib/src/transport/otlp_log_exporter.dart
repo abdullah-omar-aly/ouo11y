@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpDate, gzip;
+import 'dart:isolate';
 import 'dart:math' show max;
 
 import 'package:http/http.dart' as http;
@@ -10,6 +11,58 @@ import '../version.dart';
 
 /// A request is aborted after this long (`SEND_TIMEOUT_MS` of `@ouo11y/react-native`).
 const sendTimeout = Duration(seconds: 15);
+
+/// The largest request body before gzip (`DEFAULT_MAX_REQUEST_BYTES` of `@ouo11y/react-native`).
+const defaultMaxRequestBytes = 1024 * 1024;
+
+/// [records] as OTLP/JSON request bodies of at most [maxBytes] UTF-8 bytes each, as
+/// `@ouo11y/react-native` cuts them (`OutboxExporter.requests`): a batch over the limit is split
+/// in halves until each part fits; a record that alone is over it is left out and counted in
+/// `tooLarge`.
+({List<String> bodies, int tooLarge}) encodeLogRequests(
+  List<LogRecord> records, {
+  required Map<String, Object?> resource,
+  int maxBytes = defaultMaxRequestBytes,
+}) {
+  final bodies = <String>[];
+  var tooLarge = 0;
+  void cut(List<LogRecord> items) {
+    if (items.isEmpty) return;
+    final body = jsonEncode(
+      otlpLogsRequest(
+        items,
+        resource: resource,
+        scopeName: sdkName,
+        scopeVersion: sdkVersion,
+      ),
+    );
+    if (utf8.encode(body).length <= maxBytes) {
+      bodies.add(body);
+    } else if (items.length == 1) {
+      tooLarge++;
+    } else {
+      final half = (items.length + 1) ~/ 2;
+      cut(items.sublist(0, half));
+      cut(items.sublist(half));
+    }
+  }
+
+  cut(records);
+  return (bodies: bodies, tooLarge: tooLarge);
+}
+
+// Top-level, so each closure sent to the isolate captures only its arguments (an instance
+// method's closure could drag `this`, and its HTTP client, along).
+Future<({List<String> bodies, int tooLarge})> _encodeInBackground(
+  List<LogRecord> records,
+  Map<String, Object?> resource,
+  int maxBytes,
+) => Isolate.run(
+  () => encodeLogRequests(records, resource: resource, maxBytes: maxBytes),
+);
+
+Future<List<int>> _gzipInBackground(String body) =>
+    Isolate.run(() => gzip.encode(utf8.encode(body)));
 
 /// The `Authorization` value of the project credential (ADR-0007):
 /// `Basic base64("<projectId>:<projectToken>")`.
@@ -39,15 +92,19 @@ class SendResult {
 /// Sends log records to the collector's `/v1/logs` as OTLP/HTTP JSON with
 /// `content-encoding: gzip` (mobile SDK spec C11).
 ///
-/// No method throws (spec ERR-1): a failure is a [SendResult] with status 0. This is one
-/// request, no retry and no queue: batching, retries and the disk outbox (batch 3) call [send]
-/// with the bodies they stored.
+/// No method throws (spec ERR-1): a failure is a [SendResult] with status 0. No retry and no
+/// disk yet: the outbox (batch 3) calls [send] with the bodies it stored.
+///
+/// JSON encoding and gzip run in background isolates, so a full batch does not cost the UI
+/// thread a frame.
 class OtlpLogExporter {
   OtlpLogExporter({
     required this.url,
     required Map<String, String> headers,
     required Map<String, Object?> resource,
     this.timeout = sendTimeout,
+    this.maxRequestBytes = defaultMaxRequestBytes,
+    this.onTooLarge,
     http.Client? client,
   }) : _headers = {
          ...headers,
@@ -60,37 +117,47 @@ class OtlpLogExporter {
   /// `<endpoint>/v1/logs`.
   final Uri url;
   final Duration timeout;
+
+  /// The largest request body, measured before gzip (spec TRN-4).
+  final int maxRequestBytes;
+
+  /// Told how many records were dropped because each alone is over [maxRequestBytes].
+  final void Function(int count)? onTooLarge;
+
   final Map<String, String> _headers;
   final Map<String, Object?> _resource;
   final http.Client _client;
 
-  /// Sends [records] as one request; null when there is nothing to send (spec TRN-4: an empty
-  /// request is never sent).
-  Future<SendResult?> export(List<LogRecord> records) async {
+  /// Sends [records] as requests of at most [maxRequestBytes], one after the other; one result
+  /// per request, none when there is nothing to send (spec TRN-4: an empty request is never
+  /// sent).
+  Future<List<SendResult>> export(List<LogRecord> records) async {
     try {
-      if (records.isEmpty) return null;
-      final request = otlpLogsRequest(
+      if (records.isEmpty) return const [];
+      final encoded = await _encodeInBackground(
         records,
-        resource: _resource,
-        scopeName: sdkName,
-        scopeVersion: sdkVersion,
+        _resource,
+        maxRequestBytes,
       );
-      return await send(jsonEncode(request));
+      if (encoded.tooLarge > 0) onTooLarge?.call(encoded.tooLarge);
+      return [for (final body in encoded.bodies) await send(body)];
     } catch (_) {
-      return const SendResult(0);
+      return const [SendResult(0)];
     }
   }
 
   /// Posts one OTLP/JSON [body], gzip-compressed. The request is aborted after [timeout], so a
   /// connection that never answers does not hold a socket.
   Future<SendResult> send(String body) async {
-    final abort = Completer<void>();
-    final timer = Timer(timeout, abort.complete);
+    Timer? timer;
     try {
+      final gzipped = await _gzipInBackground(body);
+      final abort = Completer<void>();
+      timer = Timer(timeout, abort.complete);
       final request =
           http.AbortableRequest('POST', url, abortTrigger: abort.future)
             ..headers.addAll(_headers)
-            ..bodyBytes = gzip.encode(utf8.encode(body));
+            ..bodyBytes = gzipped;
       final response = await http.Response.fromStream(
         await _client.send(request),
       );
@@ -109,7 +176,7 @@ class OtlpLogExporter {
       // No answer: refused, offline, aborted by the timeout, client closed.
       return const SendResult(0);
     } finally {
-      timer.cancel();
+      timer?.cancel();
     }
   }
 

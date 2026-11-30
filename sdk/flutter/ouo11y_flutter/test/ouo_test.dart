@@ -44,6 +44,7 @@ void main() {
   test('before init every call is a no-op that does not throw', () async {
     expect(Ouo.getSessionId(), isNull);
     Ouo.recordEvent('button.tapped', attributes: {'a': 1});
+    await Ouo.flush();
     await _quiet();
     expect(collector.requests, isEmpty);
   });
@@ -53,7 +54,8 @@ void main() {
     final id = Ouo.getSessionId();
     expect(id, matches(_sessionId));
 
-    final [start] = await collector.waitForLogs(1);
+    await Ouo.flush();
+    final [start] = collector.logs;
     expect(collector.requests.single.path, '/v1/logs');
     expect(start.eventName, 'session.start');
     expect(start.record['body'], {'stringValue': 'session.start'});
@@ -94,7 +96,8 @@ void main() {
       body: 'Tap send',
     );
 
-    final logs = await collector.waitForLogs(2);
+    await Ouo.flush();
+    final logs = collector.logs;
     final tap = logs.singleWhere((l) => l.eventName == 'button.tapped');
     expect(tap.record['body'], {'stringValue': 'Tap send'});
     expect(tap.attributes, {
@@ -126,8 +129,7 @@ void main() {
       },
     );
 
-    await collector.waitForLogs(2);
-    await _quiet();
+    await Ouo.flush();
     final logs = collector.logs;
     expect(
       logs.map((l) => l.eventName),
@@ -171,8 +173,7 @@ void main() {
     init(serviceName: 'other');
 
     expect(Ouo.getSessionId(), first);
-    await collector.waitForLogs(1);
-    await _quiet();
+    await Ouo.flush();
     expect(collector.logs, hasLength(1));
   });
 
@@ -181,8 +182,18 @@ void main() {
     await collector.stop();
     init(endpoint: 'http://127.0.0.1:$port');
     Ouo.recordEvent('offline.tap');
-    await _quiet();
+    await Ouo.flush();
     expect(Ouo.getSessionId(), matches(_sessionId));
+  });
+
+  test('events leave together, within a second, without flush', () async {
+    init();
+    Ouo.recordEvent('first');
+    Ouo.recordEvent('second');
+
+    final logs = await collector.waitForLogs(3);
+    expect(collector.requests, hasLength(1));
+    expect(logs.map((l) => l.eventName), ['session.start', 'first', 'second']);
   });
 
   test('newSessionId is a UUID v4 in hex, unique', () {

@@ -1,11 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 
 import 'attributes.dart';
 import 'otlp_json.dart';
 import 'session/ids.dart';
 import 'telemetry/resource.dart';
+import 'transport/log_batcher.dart';
 import 'transport/otlp_log_exporter.dart';
 
 /// Writes a debug diagnostic (spec ERR-8: only when `debug` is on, never a record payload or the
@@ -73,6 +72,8 @@ abstract final class Ouo {
           serviceVersion: serviceVersion,
           environment: environment,
         ),
+        onTooLarge: (count) =>
+            diagnose('$count records over the request size dropped'),
       );
       _rum = _Rum(exporter, serviceVersion, diagnose)..start();
     } catch (e) {
@@ -108,14 +109,28 @@ abstract final class Ouo {
     }
   }
 
+  /// Sends what is queued now rather than within the next second. Completes when it was sent
+  /// (or failed), at the latest after 10 s; never throws (spec API-2: waiting is asynchronous).
+  static Future<void> flush() async {
+    try {
+      await _rum?.batcher.flush().timeout(_flushDeadline, onTimeout: () {});
+    } catch (_) {
+      // nothing to report to the app
+    }
+  }
+
   /// Back to the state before [init], for tests.
   @visibleForTesting
   static void resetForTesting() {
     final rum = _rum;
     _rum = null;
+    rum?.batcher.close();
     rum?.exporter.close();
   }
 }
+
+/// How long [Ouo.flush] waits (`exportTimeoutMillis` of `@ouo11y/react-native`).
+const _flushDeadline = Duration(seconds: 10);
 
 /// `<endpoint>/v1/logs`, or null when [endpoint] is not an absolute http(s) URL.
 Uri? _logsUrl(String endpoint) {
@@ -129,15 +144,22 @@ Uri? _logsUrl(String endpoint) {
   return Uri.parse('$base/v1/logs');
 }
 
-/// The running SDK: one session, sending each event as it is emitted.
+/// The running SDK: one session; events are batched, then exported.
 class _Rum {
   _Rum(this.exporter, this.serviceVersion, this.diagnose)
-    : sessionId = newSessionId();
+    : sessionId = newSessionId() {
+    batcher = LogBatcher(
+      _export,
+      onDropped: (count) =>
+          diagnose('queue full: the $count oldest records dropped'),
+    );
+  }
 
   final OtlpLogExporter exporter;
   final String serviceVersion;
   final _Diagnose diagnose;
   final String sessionId;
+  late final LogBatcher batcher;
 
   /// `session.start`, as `@ouo11y/react-native` writes it.
   void start() {
@@ -193,15 +215,16 @@ class _Rum {
       },
     );
     diagnose('event $name');
-    unawaited(_send(record));
+    batcher.add(record);
   }
 
-  /// One request per event for now; batching, retries and the disk outbox come next.
-  Future<void> _send(LogRecord record) async {
+  /// One batch; what fails is dropped until retries and the disk outbox come.
+  Future<void> _export(List<LogRecord> batch) async {
     try {
-      final result = await exporter.export([record]);
-      if (result != null && (!result.accepted || result.rejected > 0)) {
-        diagnose('export of ${record.eventName}: $result');
+      for (final result in await exporter.export(batch)) {
+        if (!result.accepted || result.rejected > 0) {
+          diagnose('export of ${batch.length} records: $result');
+        }
       }
     } catch (_) {
       // export never throws; a failing diagnostic must not reach the app's zone
