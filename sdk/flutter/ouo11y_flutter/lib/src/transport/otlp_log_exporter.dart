@@ -102,7 +102,7 @@ class OtlpLogExporter {
   OtlpLogExporter({
     required this.url,
     required Map<String, String> headers,
-    required Map<String, Object?> resource,
+    required this.resource,
     this.timeout = sendTimeout,
     this.maxRequestBytes = defaultMaxRequestBytes,
     this.onTooLarge,
@@ -112,7 +112,6 @@ class OtlpLogExporter {
          'content-type': 'application/json',
          'content-encoding': 'gzip',
        },
-       _resource = Map.unmodifiable(resource),
        _client = client ?? http.Client();
 
   /// `<endpoint>/v1/logs`.
@@ -126,7 +125,10 @@ class OtlpLogExporter {
   final void Function(int count)? onTooLarge;
 
   final Map<String, String> _headers;
-  final Map<String, Object?> _resource;
+
+  /// The resource, possibly still on its way: the device attributes come from the native side
+  /// after `init` returned (spec LIF-2), and a batch waits for them when it is encoded.
+  final FutureOr<Map<String, Object?>> resource;
   final http.Client _client;
 
   /// [records] as request bodies of at most [maxRequestBytes]; none when there is nothing to
@@ -136,7 +138,7 @@ class OtlpLogExporter {
       if (records.isEmpty) return const [];
       final encoded = await _encodeInBackground(
         records,
-        _resource,
+        await resource,
         maxRequestBytes,
       );
       if (encoded.tooLarge > 0) onTooLarge?.call(encoded.tooLarge);

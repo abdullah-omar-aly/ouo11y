@@ -79,10 +79,12 @@ abstract final class Ouo {
             projectToken.trim(),
           ),
         },
-        resource: buildResource(
-          serviceName: serviceName.trim(),
-          serviceVersion: serviceVersion,
-          environment: environment,
+        resource: _withDevice(
+          buildResource(
+            serviceName: serviceName.trim(),
+            serviceVersion: serviceVersion,
+            environment: environment,
+          ),
         ),
         onTooLarge: (count) =>
             diagnose('$count records over the request size dropped'),
@@ -160,6 +162,17 @@ const _flushDeadline = Duration(seconds: 10);
 
 /// The outbox's folder, `<storage directory>/otlp`; null when there is no storage directory
 /// (the outbox then keeps requests in memory).
+/// [base], completed with the native side's device attributes (which win: `iPadOS` over Dart's
+/// `iOS`). `init` does not wait for them (spec LIF-2); the first batch does, at most
+/// [outboxLoadTimeout], then goes without them.
+Future<Map<String, Object>> _withDevice(Map<String, Object> base) async {
+  final info = await native.deviceInfo().timeout(
+    outboxLoadTimeout,
+    onTimeout: () => null,
+  );
+  return {...base, ...deviceAttributes(info)};
+}
+
 Future<OutboxFiles?> _outboxFiles(String? override) async {
   final base = override ?? await native.storageDirectory();
   return base == null ? null : OutboxFiles(Directory('$base/otlp'));

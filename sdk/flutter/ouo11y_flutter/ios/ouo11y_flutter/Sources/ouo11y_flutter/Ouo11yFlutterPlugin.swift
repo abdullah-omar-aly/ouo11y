@@ -22,6 +22,8 @@ public class Ouo11yFlutterPlugin: NSObject, FlutterPlugin {
         let path = Self.storageDirectory()?.path
         DispatchQueue.main.async { result(path) }
       }
+    case "deviceInfo":
+      result(Self.deviceInfo())
     case "beginBackgroundTask":
       result(beginBackgroundTask())
     case "endBackgroundTask":
@@ -54,6 +56,38 @@ public class Ouo11yFlutterPlugin: NSObject, FlutterPlugin {
 
   /// Background tasks still running; for tests.
   var runningBackgroundTasks: Int { backgroundTasks.count }
+
+  /// What Dart cannot read about the device, for the resource (docs/specs/mobile-sdk.md rule 3),
+  /// read as `OuoSDK` reads it: on a simulator the model it simulates, else the hardware's
+  /// identifier (`iPhone17,1`). The OS version is `UIDevice.systemVersion` (`26.1`), as
+  /// `@ouo11y/react-native` reports it. Main thread only (UIKit).
+  static func deviceInfo(environment: [String: String] = ProcessInfo.processInfo.environment) -> [String: Any] {
+    let simulatorModel = environment["SIMULATOR_MODEL_IDENTIFIER"]
+    let model = simulatorModel ?? machine()
+    var info: [String: Any] = [
+      "osName": osName(model: model),
+      "osVersion": UIDevice.current.systemVersion,
+      "model": model,
+      "manufacturer": "Apple",
+    ]
+    if simulatorModel != nil { info["simulator"] = true }
+    return info
+  }
+
+  /// `iPadOS` on an iPad, `macOS` for an iPad or iPhone app running on a Mac, else `iOS`.
+  static func osName(model: String) -> String {
+    if ProcessInfo.processInfo.isiOSAppOnMac { return "macOS" }
+    return model.hasPrefix("iPad") ? "iPadOS" : "iOS"
+  }
+
+  /// The hardware's model identifier (`uname` machine), `arm64` on a simulator.
+  private static func machine() -> String {
+    var info = utsname()
+    uname(&info)
+    return withUnsafeBytes(of: &info.machine) { raw in
+      String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+    }
+  }
 
   /// `Library/Application Support/ouo/flutter`, created and excluded from backups: a restored
   /// backup must not carry this device's queued requests or session to another device. `OuoSDK`

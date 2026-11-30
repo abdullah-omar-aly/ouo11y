@@ -101,6 +101,36 @@ void main() {
     },
   );
 
+  test(
+    'encode waits for a resource that arrives later, then uses it',
+    () async {
+      final late = OtlpLogExporter(
+        url: collector.logsUrl,
+        headers: const {},
+        resource: Future.delayed(
+          const Duration(milliseconds: 50),
+          () => {'service.name': 'flutter-test', 'os.version': '26.1'},
+        ),
+      );
+
+      final [body] = await late.encode([record]);
+      final json = jsonDecode(utf8.decode(body)) as Map<String, Object?>;
+      final resource =
+          ((json['resourceLogs'] as List).single as Map)['resource'];
+
+      expect((resource as Map)['attributes'], [
+        {
+          'key': 'os.version',
+          'value': {'stringValue': '26.1'},
+        },
+        {
+          'key': 'service.name',
+          'value': {'stringValue': 'flutter-test'},
+        },
+      ]);
+    },
+  );
+
   test('nothing to encode gives no request', () async {
     expect(await exporter().encode([]), isEmpty);
   });

@@ -60,6 +60,30 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(plugin.runningBackgroundTasks, 0)
   }
 
+  func testDeviceInfoOnTheSimulator() throws {
+    let info = Ouo11yFlutterPlugin.deviceInfo()
+    let simulated = try XCTUnwrap(ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"])
+
+    XCTAssertEqual(info["model"] as? String, simulated)
+    XCTAssertEqual(info["osName"] as? String, simulated.hasPrefix("iPad") ? "iPadOS" : "iOS")
+    XCTAssertEqual(info["osVersion"] as? String, UIDevice.current.systemVersion)
+    XCTAssertEqual(info["manufacturer"] as? String, "Apple")
+    XCTAssertEqual(info["simulator"] as? Bool, true)
+  }
+
+  func testDeviceInfoOnADevice() {
+    // No SIMULATOR_MODEL_IDENTIFIER: the hardware identifier, and no simulator flag.
+    let info = Ouo11yFlutterPlugin.deviceInfo(environment: [:])
+
+    XCTAssertFalse((info["model"] as? String ?? "").isEmpty)
+    XCTAssertNil(info["simulator"])
+  }
+
+  func testOsName() {
+    XCTAssertEqual(Ouo11yFlutterPlugin.osName(model: "iPad14,1"), "iPadOS")
+    XCTAssertEqual(Ouo11yFlutterPlugin.osName(model: "iPhone17,1"), "iOS")
+  }
+
   func testUnknownMethodIsNotImplemented() {
     let call = FlutterMethodCall(methodName: "nope", arguments: nil)
     let answered = expectation(description: "the channel answers")

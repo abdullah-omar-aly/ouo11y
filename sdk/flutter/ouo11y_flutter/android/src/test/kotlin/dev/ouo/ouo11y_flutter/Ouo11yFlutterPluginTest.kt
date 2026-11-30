@@ -33,6 +33,46 @@ internal class Ouo11yFlutterPluginTest {
     }
 
     @Test
+    fun deviceInfo_onAPhone() {
+        val info =
+            Ouo11yFlutterPlugin.deviceInfo(
+                model = "Pixel 8",
+                manufacturer = "Google",
+                release = "15",
+                fingerprint = "google/shiba/shiba:15/AP3A/1:user/release-keys",
+                hardware = "shiba",
+                product = "shiba",
+            )
+
+        assertEquals(
+            mapOf<String, Any>("osName" to "Android", "osVersion" to "15", "model" to "Pixel 8", "manufacturer" to "Google"),
+            info,
+        )
+    }
+
+    @Test
+    fun deviceInfo_onTheEmulator() {
+        val info =
+            Ouo11yFlutterPlugin.deviceInfo(
+                model = "sdk_gphone64_arm64",
+                manufacturer = "Google",
+                release = "16",
+                fingerprint = "google/sdk_gphone64_arm64/emu64a:16/BP22/1:userdebug/dev-keys",
+                hardware = "ranchu",
+                product = "sdk_gphone64_arm64",
+            )
+
+        assertEquals(true, info["simulator"])
+    }
+
+    @Test
+    fun deviceInfo_leavesOutWhatIsMissing() {
+        val info = Ouo11yFlutterPlugin.deviceInfo(null, "", null, null, null, null)
+
+        assertEquals(mapOf<String, Any>("osName" to "Android"), info)
+    }
+
+    @Test
     fun unknownMethod_isNotImplemented() {
         val result: MethodChannel.Result = Mockito.mock(MethodChannel.Result::class.java)
 

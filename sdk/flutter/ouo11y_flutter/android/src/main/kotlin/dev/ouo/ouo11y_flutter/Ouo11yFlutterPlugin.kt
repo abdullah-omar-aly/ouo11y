@@ -1,6 +1,7 @@
 package dev.ouo.ouo11y_flutter
 
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -40,6 +41,17 @@ class Ouo11yFlutterPlugin :
                     Handler(Looper.getMainLooper()).post { result.success(path) }
                 }
             }
+            "deviceInfo" ->
+                result.success(
+                    deviceInfo(
+                        model = Build.MODEL,
+                        manufacturer = Build.MANUFACTURER,
+                        release = Build.VERSION.RELEASE,
+                        fingerprint = Build.FINGERPRINT,
+                        hardware = Build.HARDWARE,
+                        product = Build.PRODUCT,
+                    ),
+                )
             else -> result.notImplemented()
         }
     }
@@ -50,6 +62,49 @@ class Ouo11yFlutterPlugin :
     }
 
     companion object {
+        /**
+         * What Dart cannot read about the device, for the resource (docs/specs/mobile-sdk.md
+         * rule 3): `Build.MODEL` and `Build.MANUFACTURER`, as `@ouo11y/react-native` reads them on
+         * Android, and the OS release (`14`); Dart's own OS version is the Linux kernel's. Missing
+         * values are left out; `simulator` only on an emulator.
+         */
+        internal fun deviceInfo(
+            model: String?,
+            manufacturer: String?,
+            release: String?,
+            fingerprint: String?,
+            hardware: String?,
+            product: String?,
+        ): Map<String, Any> =
+            buildMap {
+                put("osName", "Android")
+                release?.takeIf { it.isNotEmpty() }?.let { put("osVersion", it) }
+                model?.takeIf { it.isNotEmpty() }?.let { put("model", it) }
+                manufacturer?.takeIf { it.isNotEmpty() }?.let { put("manufacturer", it) }
+                if (isEmulator(fingerprint, hardware, product, model)) put("simulator", true)
+            }
+
+        /** The usual signs of the Android emulator in `Build`. */
+        internal fun isEmulator(
+            fingerprint: String?,
+            hardware: String?,
+            product: String?,
+            model: String?,
+        ): Boolean {
+            val f = fingerprint.orEmpty()
+            val h = hardware.orEmpty()
+            val p = product.orEmpty()
+            val m = model.orEmpty()
+            return f.startsWith("generic") ||
+                f.contains("emulator") ||
+                h == "goldfish" ||
+                h == "ranchu" ||
+                p.startsWith("sdk") ||
+                p.contains("_sdk_") ||
+                m.contains("Emulator") ||
+                m.contains("Android SDK built for")
+        }
+
         /**
          * `<noBackupFilesDir>/ouo/flutter`, created: the app's no-backup files directory is never
          * in a backup, so a restored backup does not carry this device's queued requests or

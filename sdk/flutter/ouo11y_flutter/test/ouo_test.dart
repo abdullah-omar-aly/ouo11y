@@ -308,6 +308,39 @@ void main() {
     expect(isReservedName('button.tapped'), isFalse);
   });
 
+  test(
+    'deviceAttributes maps the native device info, leaving out the unknown',
+    () {
+      expect(
+        deviceAttributes({
+          'osName': 'iPadOS',
+          'osVersion': '26.1',
+          'model': 'iPad14,1',
+          'manufacturer': 'Apple',
+          'simulator': true,
+        }),
+        {
+          'os.name': 'iPadOS',
+          'os.version': '26.1',
+          'device.model.identifier': 'iPad14,1',
+          'device.manufacturer': 'Apple',
+          'ouo.device.simulator': true,
+        },
+      );
+      // A real device: no simulator flag; empty and wrong-typed values are left out.
+      expect(
+        deviceAttributes({
+          'osName': 'Android',
+          'osVersion': '',
+          'model': 42,
+          'simulator': false,
+        }),
+        {'os.name': 'Android'},
+      );
+      expect(deviceAttributes(null), isEmpty);
+    },
+  );
+
   test('osName', () {
     expect(osName('ios'), 'iOS');
     expect(osName('android'), 'Android');

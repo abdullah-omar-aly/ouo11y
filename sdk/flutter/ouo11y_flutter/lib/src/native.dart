@@ -20,6 +20,19 @@ Future<String?> storageDirectory() async {
   }
 }
 
+/// What the native side knows about the device and Dart does not (model, manufacturer, OS
+/// version, simulator), as a map for `deviceAttributes`; null when there is no native side
+/// (tests, an unsupported platform) or the call failed.
+Future<Map<Object?, Object?>?> deviceInfo() async {
+  if (!Platform.isIOS && !Platform.isAndroid) return null;
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    return await _channel.invokeMapMethod<Object?, Object?>('deviceInfo');
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Asks iOS for time to finish sending after the app left the foreground (spec LIF-11): the
 /// background task's id, or null when there is none (not iOS, or iOS refused). Android keeps a
 /// stopped app's process running for a while and needs none.
