@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ouo11y_flutter/ouo11y_flutter.dart';
 import 'package:ouo11y_flutter/src/attributes.dart';
@@ -19,6 +20,13 @@ Future<void> _quiet() =>
 void main() {
   late FakeCollector collector;
   late Directory storage;
+
+  setUpAll(() {
+    // Ouo.init observes the app's lifecycle through Flutter's binding. The test binding fakes
+    // every HTTP answer with a 400; these tests talk to a real (fake) collector, so that is undone.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    HttpOverrides.global = null;
+  });
 
   setUp(() async {
     collector = FakeCollector();
@@ -256,6 +264,24 @@ void main() {
       );
     },
   );
+
+  test('leaving the foreground sends what waits at once, not after the batch delay', () async {
+    final binding = TestWidgetsFlutterBinding.instance;
+    init();
+    Ouo.recordEvent('before.background');
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+
+    // The batch would leave after 1 s; going to the background sends it now.
+    final logs = await collector.waitForLogs(
+      2,
+      timeout: const Duration(milliseconds: 800),
+    );
+    expect(logs.map((l) => l.eventName), [
+      'session.start',
+      'before.background',
+    ]);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
 
   test('events leave together, within a second, without flush', () async {
     init();

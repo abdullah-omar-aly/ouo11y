@@ -1,8 +1,9 @@
 import 'dart:io' show Directory;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'attributes.dart';
+import 'lifecycle.dart';
 import 'native.dart' as native;
 import 'otlp_json.dart';
 import 'session/ids.dart';
@@ -86,12 +87,14 @@ abstract final class Ouo {
         onTooLarge: (count) =>
             diagnose('$count records over the request size dropped'),
       );
-      _rum = _Rum(
+      final rum = _rum = _Rum(
         exporter,
         _outboxFiles(storageDirectoryForTesting),
         serviceVersion,
         diagnose,
       )..start();
+      // Send on the way to the background, retry on the way back (C11, LIF-11, LIF-12).
+      WidgetsFlutterBinding.ensureInitialized().addObserver(rum.lifecycle);
     } catch (e) {
       diagnose('init failed: ${e.runtimeType}');
     }
@@ -144,9 +147,11 @@ abstract final class Ouo {
   static void resetForTesting() {
     final rum = _rum;
     _rum = null;
-    rum?.batcher.close();
-    rum?.outbox.stop();
-    rum?.exporter.close();
+    if (rum == null) return;
+    WidgetsBinding.instance.removeObserver(rum.lifecycle);
+    rum.batcher.close();
+    rum.outbox.stop();
+    rum.exporter.close();
   }
 }
 
@@ -195,6 +200,11 @@ class _Rum {
   final String sessionId;
   late final LogBatcher batcher;
   late final Outbox outbox;
+  late final LifecycleFlush lifecycle = LifecycleFlush(
+    flush: flush,
+    retryNow: outbox.drain,
+    log: diagnose,
+  );
 
   /// What waits in the batcher becomes requests, then the outbox sends what it holds.
   Future<void> flush() async {

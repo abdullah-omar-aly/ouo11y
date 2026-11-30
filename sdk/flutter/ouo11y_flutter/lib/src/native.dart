@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -15,5 +17,26 @@ Future<String?> storageDirectory() async {
     return await _channel.invokeMethod<String>('storageDirectory');
   } catch (_) {
     return null;
+  }
+}
+
+/// Asks iOS for time to finish sending after the app left the foreground (spec LIF-11): the
+/// background task's id, or null when there is none (not iOS, or iOS refused). Android keeps a
+/// stopped app's process running for a while and needs none.
+Future<int?> beginBackgroundTask() async {
+  if (!Platform.isIOS) return null;
+  try {
+    return await _channel.invokeMethod<int>('beginBackgroundTask');
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Gives the time [beginBackgroundTask] got back to iOS.
+Future<void> endBackgroundTask(int id) async {
+  try {
+    await _channel.invokeMethod<void>('endBackgroundTask', id);
+  } catch (_) {
+    // the task ended already (iOS expired it)
   }
 }

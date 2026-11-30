@@ -29,6 +29,37 @@ class RunnerTests: XCTestCase {
     waitForExpectations(timeout: 2)
   }
 
+  func testBackgroundTaskBeginsAndEndsOnce() throws {
+    let plugin = Ouo11yFlutterPlugin()
+
+    let id = try XCTUnwrap(plugin.beginBackgroundTask())
+    XCTAssertEqual(plugin.runningBackgroundTasks, 1)
+
+    plugin.endBackgroundTask(id)
+    plugin.endBackgroundTask(id)  // a second end (after an expiry) is ignored
+    XCTAssertEqual(plugin.runningBackgroundTasks, 0)
+  }
+
+  func testBackgroundTaskOverTheChannel() {
+    let plugin = Ouo11yFlutterPlugin()
+    let begun = expectation(description: "begin answers")
+    var id: Int?
+    plugin.handle(FlutterMethodCall(methodName: "beginBackgroundTask", arguments: nil)) { result in
+      id = result as? Int
+      begun.fulfill()
+    }
+    wait(for: [begun], timeout: 1)
+    XCTAssertNotNil(id)
+
+    let ended = expectation(description: "end answers")
+    plugin.handle(FlutterMethodCall(methodName: "endBackgroundTask", arguments: id)) { result in
+      XCTAssertNil(result)
+      ended.fulfill()
+    }
+    wait(for: [ended], timeout: 1)
+    XCTAssertEqual(plugin.runningBackgroundTasks, 0)
+  }
+
   func testUnknownMethodIsNotImplemented() {
     let call = FlutterMethodCall(methodName: "nope", arguments: nil)
     let answered = expectation(description: "the channel answers")
