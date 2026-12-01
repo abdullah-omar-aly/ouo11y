@@ -3,7 +3,9 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChunkEntry } from '../manifest';
-import { VideoPlayer } from './VideoPlayer';
+import type { SeekHandle } from './Controls';
+import { timelineOffset, VideoPlayer } from './VideoPlayer';
+import { videoTimeline } from './video';
 
 // jsdom decodes no video and has no object URLs: the stubs stand in, the player's own logic is
 // what is under test. The player keeps its own clock on requestAnimationFrame; `advance` runs it.
@@ -19,7 +21,15 @@ const body = (seq: number, touches: unknown[] = []) => {
 };
 const seqOf = () => Number(screen.getByTestId('ouo-replay-video-element').getAttribute('data-seq'));
 const video = () => screen.getByTestId('ouo-replay-video-element') as HTMLVideoElement;
-const position = () => Number((screen.getByLabelText('Replay position') as HTMLInputElement).value);
+const slider = () => screen.getByRole('slider');
+const position = () => Number(slider().getAttribute('aria-valuenow'));
+/** Clicks the scrubber at `ms`: the track is laid out 1 px per ms of the 5 s segments shown. */
+const scrub = (ms: number, total: number) => {
+  const t = slider();
+  t.getBoundingClientRect = () => ({ left: 0, width: total, top: 0, height: 20, right: total, bottom: 20, x: 0, y: 0, toJSON: () => ({}) });
+  fireEvent.pointerDown(t, { clientX: ms, pointerId: 1 });
+  fireEvent.pointerUp(t, { clientX: ms, pointerId: 1 });
+};
 /** The element has loaded the segment on screen: its frames can be shown. */
 const loaded = async (seq: number) => {
   await waitFor(() => expect(seqOf()).toBe(seq));
@@ -114,11 +124,11 @@ describe('VideoPlayer', () => {
     const touch = { t: 11_200, x: 50, y: 100, phase: 'began' };
     render(<VideoPlayer chunks={[chunk(0)]} fetchChunk={async () => body(0, [touch])} onTime={onTime} />);
     await loaded(0);
-    fireEvent.change(screen.getByLabelText('Replay position'), { target: { value: '1500' } });
+    scrub(1500, 5000);
     const circle = await screen.findByTestId('ouo-replay-touch');
     expect([circle.getAttribute('cx'), circle.getAttribute('cy')]).toEqual(['100', '200']);
-    expect(onTime).toHaveBeenLastCalledWith(1500);
-    fireEvent.change(screen.getByLabelText('Replay position'), { target: { value: '2200' } });
+    expect(onTime).toHaveBeenLastCalledWith(1500, 11_500);
+    scrub(2200, 5000);
     expect(screen.queryByTestId('ouo-replay-touch')).toBeNull();
   });
 
@@ -126,7 +136,7 @@ describe('VideoPlayer', () => {
     const touch = { t: 12_300, x: 50, y: 100, phase: 'began' };
     render(<VideoPlayer chunks={[chunk(0)]} fetchChunk={async () => body(0, [touch])} />);
     await loaded(0);
-    fireEvent.change(screen.getByLabelText('Speed'), { target: { value: '8' } });
+    fireEvent.click(screen.getByLabelText('Speed 8x'));
     fireEvent.click(screen.getByLabelText('Play'));
     let seen = false;
     for (let i = 0; i < 30 && !seen; i++) {
@@ -141,10 +151,10 @@ describe('VideoPlayer', () => {
   it('seeks across segments with the scrubber, and plays at the picked speed', async () => {
     render(<VideoPlayer chunks={[chunk(0), chunk(1)]} fetchChunk={async (seq) => body(seq)} />);
     await loaded(0);
-    fireEvent.change(screen.getByLabelText('Replay position'), { target: { value: '7000' } });
+    scrub(7000, 10_000);
     await loaded(1);
     expect(video().currentTime).toBe(2);
-    fireEvent.change(screen.getByLabelText('Speed'), { target: { value: '4' } });
+    fireEvent.click(screen.getByLabelText('Speed 4x'));
     fireEvent.click(screen.getByLabelText('Play'));
     await advance(496);
     expect(position()).toBeGreaterThanOrEqual(8900);
@@ -171,10 +181,9 @@ describe('VideoPlayer', () => {
     const fetch = async (seq: number) => (seq === 2 ? slow.then(() => body(seq)) : body(seq));
     render(<VideoPlayer chunks={[chunk(0), chunk(1), chunk(2)]} fetchChunk={fetch} />);
     await loaded(0);
-    const scrubber = screen.getByLabelText('Replay position');
-    fireEvent.change(scrubber, { target: { value: '12000' } }); // segment 2, still loading
+    scrub(12_000, 15_000); // segment 2, still loading
     expect(screen.getByText('Loading segment 2…')).toBeTruthy();
-    fireEvent.change(scrubber, { target: { value: '1000' } }); // back to segment 0, on screen
+    scrub(1000, 15_000); // back to segment 0, on screen
     await waitFor(() => expect(video().currentTime).toBe(1));
     expect(screen.queryByText(/Loading segment/)).toBeNull();
     release();
@@ -214,5 +223,51 @@ describe('VideoPlayer', () => {
     await waitFor(() => expect(created).toHaveLength(2));
     await act(async () => unmount());
     expect(revoked.mock.calls.map((c) => c[0]).sort()).toEqual([...created].sort());
+  });
+
+  it('seeks to an epoch ms through its ref, and marks the session on the scrubber', async () => {
+    const ref = React.createRef<SeekHandle>();
+    const onTime = vi.fn();
+    const marks = [
+      { time: 12_000, kind: 'tap' as const },
+      { time: 16_000, kind: 'error' as const },
+      { time: 5_000, kind: 'page' as const }, // before the recording: left off
+      { time: 99_000, kind: 'page' as const }, // after it: left off
+    ];
+    render(<VideoPlayer ref={ref} chunks={[chunk(0), chunk(1)]} fetchChunk={async (seq) => body(seq)} onTime={onTime} marks={marks} />);
+    await loaded(0);
+    act(() => ref.current!.seek(17_500)); // segment 1, 2.5 s in
+    await loaded(1);
+    expect(position()).toBe(7500);
+    expect(onTime).toHaveBeenLastCalledWith(7500, 17_500);
+    const placed = document.querySelectorAll<HTMLElement>('.ouo-controls-mark');
+    expect([...placed].map((m) => [m.dataset.kind, m.style.left])).toEqual([
+      ['tap', '20%'],
+      ['error', '60%'],
+    ]);
+  });
+
+  it('moves 10 s with the J and L keys and plays with Space', async () => {
+    render(<VideoPlayer chunks={[chunk(0), chunk(1), chunk(2)]} fetchChunk={async (seq) => body(seq)} />);
+    await loaded(0);
+    fireEvent.keyDown(window, { key: 'l' });
+    await loaded(2);
+    expect(position()).toBe(10_000);
+    fireEvent.keyDown(window, { key: 'j' });
+    expect(position()).toBe(0);
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(screen.getByLabelText('Pause')).toBeTruthy();
+  });
+});
+
+describe('timelineOffset', () => {
+  // Segments 0 (10-15 s) and 2 (20-25 s): sequence 1 is missing, so 15-20 s is a gap.
+  const { segments } = videoTimeline([chunk(0), chunk(2)]);
+  it('places an epoch ms inside its segment, a gap at the next start, and clamps the ends', () => {
+    expect(timelineOffset(segments, 5_000)).toBe(0);
+    expect(timelineOffset(segments, 12_000)).toBe(2000);
+    expect(timelineOffset(segments, 17_000)).toBe(5000);
+    expect(timelineOffset(segments, 21_000)).toBe(6000);
+    expect(timelineOffset(segments, 99_000)).toBe(10_000);
   });
 });

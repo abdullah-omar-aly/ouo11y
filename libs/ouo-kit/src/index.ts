@@ -1,7 +1,27 @@
 export type { ChunkEntry, ChunkFetcher, Manifest, ReplaySummary, StreamEntry } from './manifest';
 export { ReplayPlayer, type ReplayPlayerProps } from './replay/ReplayPlayer';
 export { RrwebPlayer, type RrwebPlayerProps } from './replay/RrwebPlayer';
-export { VideoPlayer, type VideoPlayerProps } from './replay/VideoPlayer';
+export { VideoPlayer, timelineOffset, type VideoPlayerProps } from './replay/VideoPlayer';
+export {
+  Controls,
+  JUMP_MS,
+  SPEEDS,
+  mmss,
+  type ControlsMark,
+  type ControlsProps,
+  type MarkKind,
+  type OnTime,
+  type ReplayMark,
+  type SeekHandle,
+} from './replay/Controls';
+export {
+  RrwebFeed,
+  defuseInputs,
+  loadRrweb,
+  type LoadProgress,
+  type LoadRrwebOptions,
+  type RrwebEvent,
+} from './replay/rrweb';
 export { formatInfo, type FormatInfo, type Renderer } from './replay/formats';
 export { parseNdjson, playableRuns, primaryStream } from './replay/assemble';
 export {

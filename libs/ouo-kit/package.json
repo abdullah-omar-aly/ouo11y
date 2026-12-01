@@ -52,7 +52,7 @@
     "react": ">=18"
   },
   "dependencies": {
-    "rrweb-player": "2.1.7"
+    "@rrweb/replay": "^2.1.7"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.0",

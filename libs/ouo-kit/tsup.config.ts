@@ -1,6 +1,6 @@
 import { defineConfig } from 'tsup';
 
-// One ESM entry and its types. React and rrweb-player (with its stylesheet import) stay
+// One ESM entry and its types. React and @rrweb/replay stay
 // external: the app's bundler resolves them, so the app shares one React.
 export default defineConfig({
   entry: { index: 'src/index.ts' },
@@ -11,5 +11,5 @@ export default defineConfig({
   sourcemap: true,
   clean: true,
   outDir: 'dist',
-  external: ['react', 'rrweb-player', /^rrweb-player\//],
+  external: ['react', '@rrweb/replay'],
 });

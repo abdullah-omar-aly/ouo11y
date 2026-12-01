@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { ChunkEntry } from '../manifest';
-import { locateSegment, parseVideoChunk, touchesAt, videoTimeline, type VideoHeader } from './video';
+import { Controls, type OnTime, type ReplayMark, type SeekHandle } from './Controls';
+import { fitScale, useBox, useKitStyles } from './styles';
+import { locateSegment, parseVideoChunk, touchesAt, videoTimeline, type VideoHeader, type VideoSegment } from './video';
 
 export interface VideoPlayerProps {
   /** The stream's `ouo-video/1` chunks; played in sequence order, a gap skipped. */
@@ -8,15 +10,14 @@ export interface VideoPlayerProps {
   /** Returns one chunk's bytes (encoding `identity`: the body as sent). */
   fetchChunk: (sequence: number) => Promise<ArrayBuffer>;
   /**
-   * Called with the current offset in ms from the first segment's start, on the wall clock (a
-   * skipped gap counts), on every seek and at most every 100 ms while playing.
+   * Called on every seek and at most every 100 ms while playing, with the offset in ms from the
+   * first segment's start on the wall clock (a skipped gap counts) and the same moment in epoch ms.
    */
-  onTime?: (offsetMs: number) => void;
+  onTime?: OnTime;
+  /** Moments of the session marked on the scrubber. */
+  marks?: ReplayMark[];
   className?: string;
 }
-
-/** The speeds rrweb-player offers, so both renderers have the same choice. */
-const SPEEDS = [1, 2, 4, 8];
 /** The longest step the clock takes at once (a frame after the tab was hidden, say). */
 const MAX_STEP_MS = 250;
 
@@ -26,10 +27,19 @@ type Cursor = { index: number; local: number };
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-const clock = (ms: number) => {
-  const s = Math.floor(Math.max(0, ms) / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
+/**
+ * An epoch ms as a position on the timeline: inside the segment holding that moment; between two
+ * segments (a gap), the next one's start; before the first, 0.
+ */
+export function timelineOffset(segments: VideoSegment[], epochMs: number): number {
+  let to = 0;
+  for (const g of segments) {
+    if (epochMs >= g.chunk.start_time) {
+      to = g.offset + Math.min(g.duration, epochMs - g.chunk.start_time);
+    }
+  }
+  return to;
+}
 
 /**
  * Plays `ouo-video/1` segments back to back as one timeline, with the touches drawn over it.
@@ -40,9 +50,17 @@ const clock = (ms: number) => {
  * every engine, and the touches follow the same clock at any speed. The segment on screen and
  * the next one are fetched (one mp4 each, an object URL); the others' URLs are revoked. A chunk
  * that cannot be fetched, parsed or decoded is named in a line under the video and skipped.
+ * The video is scaled to fit the box it is given, whole: give it a height (it fills its parent,
+ * at least `--ouo-player-min-height`). Its ref seeks to an epoch ms.
  */
-export function VideoPlayer({ chunks, fetchChunk, onTime, className }: VideoPlayerProps) {
+export const VideoPlayer = forwardRef<SeekHandle, VideoPlayerProps>(function VideoPlayer(
+  { chunks, fetchChunk, onTime, marks, className },
+  ref,
+) {
+  useKitStyles();
   const { segments, total } = useMemo(() => videoTimeline(chunks), [chunks]);
+  const root = useRef<HTMLDivElement>(null);
+  const [stage, box] = useBox();
   const fetchRef = useRef(fetchChunk);
   fetchRef.current = fetchChunk;
   const onTimeRef = useRef(onTime);
@@ -80,7 +98,8 @@ export function VideoPlayer({ chunks, fetchChunk, onTime, className }: VideoPlay
     (c: Cursor) => {
       const s = segments[c.index];
       if (s) {
-        onTimeRef.current?.(s.chunk.start_time + c.local - segments[0].chunk.start_time);
+        const epoch = s.chunk.start_time + c.local;
+        onTimeRef.current?.(epoch - segments[0].chunk.start_time, epoch);
       }
     },
     [segments],
@@ -248,123 +267,119 @@ export function VideoPlayer({ chunks, fetchChunk, onTime, className }: VideoPlay
     report(c);
   };
 
-  const toggle = () => {
-    if (!playing && finished.current) {
+  const play = (on: boolean) => {
+    if (on && finished.current) {
       seek(0); // play again from the start
     }
-    setPlaying(!playing);
+    setPlaying(on);
   };
 
+  const seekRef = useRef(seek);
+  seekRef.current = seek;
+  useImperativeHandle(ref, () => ({ seek: (epochMs: number) => seekRef.current(timelineOffset(segments, epochMs)) }), [segments]);
+
+  const cls = ['ouo-player', className].filter(Boolean).join(' ');
   if (!segments.length) {
-    return <div className={className}>The recording has no video segments yet.</div>;
+    return (
+      <div className={cls} data-testid="ouo-replay-video">
+        <div className="ouo-player-empty">The recording has no video segments yet.</div>
+      </div>
+    );
   }
 
   const header = shown?.header;
-  const ratio = header && header.w > 0 && header.h > 0 ? header.w / header.h : 9 / 19.5;
-  const marks = current ? touchesAt(current.header, local) : [];
+  // Before the first header, a phone's portrait shape.
+  const [w, h] = header && header.w > 0 && header.h > 0 ? [header.w, header.h] : [9, 19.5];
+  const scale = fitScale(w, h, box);
+  const touches = current ? touchesAt(current.header, local) : [];
   const activeSkipped = skipped.find((s) => s.seq === active?.chunk.sequence);
   const offset = (active?.offset ?? 0) + Math.min(local, active?.duration ?? 0);
 
   return (
-    <div className={className} data-testid="ouo-replay-video">
-      <div
-        style={{
-          position: 'relative',
-          margin: '0 auto',
-          aspectRatio: `${ratio}`,
-          width: `min(100%, calc(70vh * ${ratio}))`,
-          background: '#000',
-          overflow: 'hidden',
-        }}
-      >
-        {shown && (
-          <video
-            ref={videoRef}
-            src={shown.url}
-            data-seq={shown.seq}
-            data-testid="ouo-replay-video-element"
-            muted
-            playsInline
-            preload="auto"
-            disablePictureInPicture
-            // The stage has the video's aspect ratio; fill maps the touch points one to one.
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }}
-            onLoadedMetadata={() => {
-              frameShown.current = undefined;
-              setLoaded(shown.url);
-            }}
-            onError={(e) => {
-              const err = e.currentTarget.error;
-              skip(shown.seq, err?.message || `media error ${err?.code ?? ''}`.trim());
-            }}
-          />
-        )}
-        {current && (
-          <svg
-            viewBox={`0 0 ${current.header.w} ${current.header.h}`}
-            preserveAspectRatio="none"
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
-            aria-hidden
-          >
-            {marks.map((p, i) => (
-              <circle
-                key={`${p.t}-${i}`}
-                data-testid="ouo-replay-touch"
-                cx={p.x * current.header.scale}
-                cy={p.y * current.header.scale}
-                r={Math.max(current.header.w, current.header.h) / 40}
-                fill="rgba(255, 64, 64, 0.5)"
-                stroke="#fff"
-                strokeWidth={Math.max(1, current.header.w / 200)}
-              />
-            ))}
-          </svg>
-        )}
-        {!current && (
-          <div style={{ position: 'absolute', right: 8, bottom: 8, color: '#ccc', fontSize: 12 }}>
-            {activeSkipped ? `Segment ${activeSkipped.seq} skipped` : `Loading segment ${active?.chunk.sequence}…`}
-          </div>
-        )}
+    <div ref={root} className={cls} data-testid="ouo-replay-video">
+      <div ref={stage} className="ouo-player-stage">
+        <div
+          className="ouo-player-frame"
+          style={{ width: scale ? w * scale : '100%', height: scale ? h * scale : '100%', background: '#000' }}
+        >
+          {shown && (
+            <video
+              ref={videoRef}
+              src={shown.url}
+              data-seq={shown.seq}
+              data-testid="ouo-replay-video-element"
+              muted
+              playsInline
+              preload="auto"
+              disablePictureInPicture
+              // The frame has the video's aspect ratio; fill maps the touch points one to one.
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'fill' }}
+              onLoadedMetadata={() => {
+                frameShown.current = undefined;
+                setLoaded(shown.url);
+              }}
+              onError={(e) => {
+                const err = e.currentTarget.error;
+                skip(shown.seq, err?.message || `media error ${err?.code ?? ''}`.trim());
+              }}
+            />
+          )}
+          {current && (
+            <svg
+              viewBox={`0 0 ${current.header.w} ${current.header.h}`}
+              preserveAspectRatio="none"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+              aria-hidden
+            >
+              {touches.map((p, i) => (
+                <circle
+                  key={`${p.t}-${i}`}
+                  data-testid="ouo-replay-touch"
+                  cx={p.x * current.header.scale}
+                  cy={p.y * current.header.scale}
+                  r={Math.max(current.header.w, current.header.h) / 40}
+                  fill="rgba(255, 64, 64, 0.5)"
+                  stroke="#fff"
+                  strokeWidth={Math.max(1, current.header.w / 200)}
+                />
+              ))}
+            </svg>
+          )}
+          {!current && (
+            <div style={{ position: 'absolute', right: 8, bottom: 8, color: '#ccc', fontSize: 12 }}>
+              {activeSkipped ? `Segment ${activeSkipped.seq} skipped` : `Loading segment ${active?.chunk.sequence}…`}
+            </div>
+          )}
+        </div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-        <button type="button" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? 'Pause' : 'Play'}
-        </button>
-        <input
-          type="range"
-          min={0}
-          max={total}
-          step={1}
-          value={Math.round(offset)}
-          onChange={(e) => seek(Number(e.currentTarget.value))}
-          aria-label="Replay position"
-          style={{ flex: 1, minWidth: 0 }}
-        />
-        <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-          {clock(offset)} / {clock(total)}
-        </span>
-        <select value={speed} onChange={(e) => setSpeed(Number(e.currentTarget.value))} aria-label="Speed">
-          {SPEEDS.map((s) => (
-            <option key={s} value={s}>
-              {s}x
-            </option>
-          ))}
-        </select>
-      </div>
-      <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>
+      <Controls
+        playing={playing}
+        offset={offset}
+        total={total}
+        speed={speed}
+        marks={(marks ?? [])
+          // Like the rrweb player: a mark outside the recording is left off.
+          .filter((m) => segments.length > 0 && m.time >= segments[0].chunk.start_time && m.time <= segments[segments.length - 1].chunk.start_time + segments[segments.length - 1].duration)
+          .map((m) => ({ at: timelineOffset(segments, m.time), kind: m.kind }))}
+        onPlay={play}
+        onSeek={(ms) => seek(ms)}
+        onSpeed={setSpeed}
+        onFullscreen={() => void root.current?.requestFullscreen?.()}
+      />
+      <div className="ouo-player-note">
         segment {index + 1}/{segments.length} (seq {active?.chunk.sequence})
       </div>
       {blocked && (
-        <div role="alert" style={{ fontSize: 12 }}>
+        <div role="alert" className="ouo-player-error">
           This page's Content Security Policy blocks the video: its media-src must allow blob: (in Grafana,
           content_security_policy_template).
         </div>
       )}
       {skipped.map((s) => (
-        <div key={s.seq} role="status" style={{ fontSize: 12 }}>
+        <div key={s.seq} role="status" className="ouo-player-note">
           Segment {s.seq} skipped: {s.error}.
         </div>
       ))}
     </div>
   );
-}
+});

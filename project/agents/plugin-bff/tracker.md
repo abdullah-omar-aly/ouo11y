@@ -7,6 +7,7 @@
 
 | 2026-11-14 | rum-api's funnels, health %, vitals and traces ported to `ouo-go` (`Loki.Funnel`/`FunnelDropped`/`FunnelSteps`, `Loki.Health`, `Loki.SessionVitals`, `Tempo.SessionTraces`); live comparison with rum-api equal except the web SDK 0.4 wire rum-api's funnels miss; README install section; ADR-0025 amendment 1 ([summary](summaries/2026-11-14-ouo-go-readers.md)). PR open, the founder merges |
 | 2026-11-25 | `@ouo11y/kit` plays `ouo-video/1` (`VideoPlayer`, `parseVideoChunk`, `videoTimeline`; `ReplayPlayer` dispatches by format, no new prop) ([summary](summaries/2026-11-25-kit-video-player.md)). PR open |
+| 2026-11-30 | `@ouo11y/kit`: seekable players with one control bar, `rrweb/2` read as it arrives on `@rrweb/replay` (rrweb-player dropped), `--ouo-player-*` theming ([summary](summaries/2026-11-30-kit-seek-players.md)). PR open |
 
 ## Open
 
