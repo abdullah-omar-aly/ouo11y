@@ -68,3 +68,15 @@ The founder merged #208 (`d0ced8a7`). #229 was rebased on it: `checklist.md` con
 ## Update: GC5, GC6, GC8 PR
 
 #229 merged. Branch `claude/beta-cleanup-gc-examples` rebased on main (`project/tracker/index.md` conflict: kept the new checklist description and the archive rows). The PR deletes `examples/{datadog-capture,posthog-capture,fast-tracked}` and `examples/quickstarts/tiny-shop`, moves `project/tracker/{mvp,roadmap}.md` to `project/tracker/archive/`, points vendor-internals kb links at the harnesses on `8cc1a3fc`, fixes the README examples and e2e rows, and marks the rum-api, grafana-plugin and qa agents retired (web-demo stays: it owns `examples/ouo-web`). Verified: lychee offline 0 errors, `check-embeds.mjs` in sync, no reference to the deleted paths in `.github/`, `package.json`, release-please or `deploy/`. Left: GC7 (docs/operations rewrite), GC9 (kb-archive).
+
+## Update: GC7 PR
+
+#235 merged. GC7 on branch `claude/beta-cleanup-gc7-docs` (this worktree, cut from `85bb1b56`):
+
+- `docs/operations/existing-lgtm.md`, `data-lifecycle.md`, `upgrade.md` rewritten for the current stack (collector, Muninn, `ouo-go`, `ouo-erase`, stock Grafana). Every flag, key and default was read from the code: `libs/ouo-go/cmd/ouo-erase/main.go`, `libs/ouo-go/erase/{erase,backends}.go`, `services/muninn/config.example.yaml` and `internal/muninn/{ingest,server}.go`, `deploy/helm/ouo/values.yaml`, `deploy/compose/{compose,compose.external}.yaml`, `deploy/compose/collector/config.yaml`.
+- Facts found on the way: the Helm chart does not deploy Muninn (N118), Muninn tags S3 objects but writes no lifecycle rules, and there is no server-side sampling cap any more. The bridge's `replay_wire: legacy` is still in the code with no consumer (left for a code clean-up).
+- What the old pages verified through rum-api (the existing-LGTM run, a user erasure through Loki compaction and `tempo-cli redact`, S3 lifecycle expiry, upgrade rehearsals) has not been rerun on the Muninn stack: new item N119.
+- Specs: `sentry-bridge.md` status, section 10 wiring (now the real `routing/replay` config), section 11 and verification items 3 and 4; `mobile-vitals.md` sections 4, 7 and 8 around `Loki.SessionVitals`; one line each in `mobile-replay.md` and `session-lifecycle.md`. A stale anchor in `docs/sourcemaps.md` was fixed.
+- Verified: lychee offline 0 errors on the repo, lychee with `--include-fragments` 0 errors on `docs/`.
+
+Founder question (2026-12-04): the GitHub packages `rum-api` and `grafana` and the `rum-api-v*`, `grafana-v*` and `ouo11y-rum-app-v*` releases are still listed, because decision A kept everything published. Deleting them is irreversible; waiting for the founder's answer. `charts/ouo` is the live chart, private by `docs/releasing.md` policy.

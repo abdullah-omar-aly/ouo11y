@@ -1,6 +1,6 @@
 # Sentry bridge specification
 
-Status: implemented (`collector/receiver/ouosentryreceiver`, rum-api video kind, plugin 0.4.0) and verified on real `@sentry/react-native` 8.30.0 / `sentry-cocoa` 9.30.1 traffic on 2026-10-14 (`project/reports/sentry-bridge-verification.html`). Normative since ADR-0008 was accepted on 2026-10-17. Bridge parity fixes A1 to A3, A5 to A9, A11, C5 and the N2 findings (checklist section 2) were added on 2026-10-23 and verified against self-hosted Sentry 26.10. The former **(verify)** items are resolved below from the captures in `collector/receiver/ouosentryreceiver/testdata/golden/`; Android payloads are still unverified.
+Status: implemented (`collector/receiver/ouosentryreceiver`; replays on the Muninn wire since collector 0.7, section 9d) and verified on real `@sentry/react-native` 8.30.0 / `sentry-cocoa` 9.30.1 traffic on 2026-10-14 (`project/reports/sentry-bridge-verification.html`). Normative since ADR-0008 was accepted on 2026-10-17. Bridge parity fixes A1 to A3, A5 to A9, A11, C5 and the N2 findings (checklist section 2) were added on 2026-10-23 and verified against self-hosted Sentry 26.10. The former **(verify)** items are resolved below from the captures in `collector/receiver/ouosentryreceiver/testdata/golden/`; Android payloads are still unverified.
 
 Scope: envelopes from the Sentry mobile SDKs, `sentry.cocoa` (iOS), `sentry.java.android` (Android) and `sentry.javascript.react-native` (React Native over both). Mobile vitals from transaction `measurements` follow `docs/specs/mobile-vitals.md` (section 6).
 
@@ -134,7 +134,7 @@ An `event` becomes an `exception` log record when its `level` is `error` or `fat
 | `ouo.sentry.level` | `level` |
 | `ouo.sentry.debug_images` | JSON array of the `debug_meta.images` the frames point into (native frames by `image_addr`, JavaScript frames by `filename` = source map `code_file`), at most 64, each `{type, code_file, debug_id, image_addr, image_vmaddr, image_size, arch}` with `code_file` reduced to the image name for native images: what symbolication needs (dSYM by `debug_id`, load address) |
 
-`ouo.sentry.event_id` lets the plugin later link an ouo timeline entry to the same event in Sentry (`<sentry ui>/organizations/<org>/issues/?query=id:<event_id>`), configured per project as `sentry_ui_url`.
+`ouo.sentry.event_id` lets a client's plugin link an ouo timeline entry to the same event in Sentry (`<sentry ui>/organizations/<org>/issues/?query=id:<event_id>`), configured per project as `sentry_ui_url`.
 
 The breadcrumbs attached to the event become timeline records as described in section 9b.
 
@@ -282,7 +282,7 @@ One chunk per segment, emitted into the replay pipeline (section 10):
 
 ### 9a. Breadcrumbs from the recording
 
-Sentry records the scope's breadcrumbs into the replay recording, each in exactly one segment (observed on iOS: fetches with status code and span id, console output, custom breadcrumbs, app lifecycle). The bridge turns them into session events in the session of the segment, emitted after the chunk, with `ouo.sentry.session_match = replay`. They exist only for sessions that have a replay. A segment retried by the SDK produces identical records, which rum-api de-duplicates (same time, session, name and body). Console lines arrive twice when the app enables Sentry logs (a `console` log entry and a `console` breadcrumb, with timestamps a few microseconds apart): the bridge emits the first copy it sees and drops a second one with the same message within 2 s in the same session.
+Sentry records the scope's breadcrumbs into the replay recording, each in exactly one segment (observed on iOS: fetches with status code and span id, console output, custom breadcrumbs, app lifecycle). The bridge turns them into session events in the session of the segment, emitted after the chunk, with `ouo.sentry.session_match = replay`. They exist only for sessions that have a replay. A segment retried by the SDK produces identical records; a reader de-duplicates them (same time, session, name and body). Console lines arrive twice when the app enables Sentry logs (a `console` log entry and a `console` breadcrumb, with timestamps a few microseconds apart): the bridge emits the first copy it sees and drops a second one with the same message within 2 s in the same session.
 
 | Breadcrumb `category` | `event.name` | Attributes |
 |---|---|---|
@@ -323,11 +323,11 @@ Both become the `feedback` record of the ouo SDK ([mobile-sdk.md](mobile-sdk.md)
 - An item with an empty message is not translated.
 - A `user_report` whose error the bridge does not know yet is held, keyed by that error's event id, as log entries are held (section 7a): up to `log_hold` (default 1 min), retried after every envelope and every 5 s, sharing the 20 000-entry bound (beyond it, emitted at once without a session, drop reason `user_report_unresolved_overflow`). The report can race ahead of its error (both in flight at once). When the error does not arrive in time (the bridge restarted, its state is in memory with a 4 h TTL; the error was sampled out by Sentry's `sampleRate`) or arrives without a session, the report is emitted without a session (`session_match = none`) after the hold or at shutdown, so no session page shows it; it is in Loki.
 - Message and contact are cut at 4096 bytes of UTF-8 with `…`, as the ouo SDK cuts them. They are what the user typed into the feedback form, so they are copied although `user.email` is not (section 12).
-- The `feedback` event's breadcrumbs become timeline events under the rules of section 9b: the steps before the feedback, which the plugin lists with it. The bridge sets neither `ouo.last_events` nor `ouo.feedback.screenshot`: Sentry's screenshot is an attachment, which is not copied; the session's replay, when there is one, shows the screen at the feedback time.
+- The `feedback` event's breadcrumbs become timeline events under the rules of section 9b: the steps before the feedback, which a client's plugin can list with it. The bridge sets neither `ouo.last_events` nor `ouo.feedback.screenshot`: Sentry's screenshot is an attachment, which is not copied; the session's replay, when there is one, shows the screen at the feedback time.
 
 ### 9d. Replay on the Muninn wire (`replay_wire: muninn`)
 
-`replay_wire` picks the shape of replay records. `legacy` (the default) is the video chunk above, which the `ouoreplay` exporter reads. `muninn` emits the replay contract that Muninn stores ([muninn.md](muninn.md) section 3.1): scope `ouo.replay`, event `ouo.replay.chunk`, the chunk bytes as the body, under a resource with `ouo.project.id` and the project's `service_name`. A Collector that routes scope `ouo.replay` to Muninn (`deploy/compose/collector/config.yaml`, which sets `replay_wire: muninn`) stores it unchanged.
+`replay_wire` picks the shape of replay records. `legacy` (the default) is the video chunk above, which only rum-api read (removed; nothing consumes it now). `muninn` emits the replay contract that Muninn stores ([muninn.md](muninn.md) section 3.1): scope `ouo.replay`, event `ouo.replay.chunk`, the chunk bytes as the body, under a resource with `ouo.project.id` and the project's `service_name`. A Collector that routes scope `ouo.replay` to Muninn (`deploy/compose/collector/config.yaml`, which sets `replay_wire: muninn`) stores it unchanged.
 
 | Sentry source | `ouo.replay.format` | Body | Keyframe |
 |---|---|---|---|
@@ -345,18 +345,13 @@ Both become the `feedback` record of the ouo SDK ([mobile-sdk.md](mobile-sdk.md)
 
 ## 10. Collector wiring
 
-> rum-api, the MVP Grafana plugin and the `ouoreplay` receiver/exporter were removed on 2026-11-15. With `replay_wire: muninn` (set in `deploy/compose/collector/config.yaml` and the Helm chart) the bridge's replay chunks take `routing/replay` to Muninn like every other replay ([9d](#9d-replay-on-the-muninn-wire-replay_wire-muninn)); sections 10 and 11 below describe the MVP wiring and API.
+Replay chunks: with `replay_wire: muninn` (set in `deploy/compose/collector/config.yaml` and the Helm chart) they take `routing/replay` to Muninn like every other replay ([9d](#9d-replay-on-the-muninn-wire-replay_wire-muninn)). The `legacy` wire (the chunk JSON of section 9, "Output") was read by rum-api, which is removed; nothing consumes it any more.
 
 Checked against the Phase 8a rev 2 components in `collector/` and `deploy/compose/collector/config.yaml`.
 
 **Project context.** On the OTLP and replay paths, `basicauth` puts the project id in `client.Info.Auth` as `username`. `resource/project` stamps `ouo.project.id` from it, and `ouoratelimit` keys its project bucket on it. The Sentry path has no Basic credential. After the project table lookup, the receiver therefore puts an auth value with `username = <ouo_project_id>` into `client.Info` on the context it hands to its consumers. Both processors then work unchanged. The receiver also sets `client.Info.Addr` to the client address (the TCP peer) and, when the request carries one, puts its `X-Forwarded-For` header into `client.Info.Metadata`, as `include_metadata: true` does on the OTLP receivers, so `ouoratelimit` with `key_from: x_forwarded_for` keys each device behind a proxy separately instead of keying every device on the proxy's address.
 
-**Replay records.** These are the records the `ouoreplay` exporter already consumes, as the `ouoreplay` receiver writes them:
-- body: the chunk JSON as bytes;
-- resource `ouo.project.id`, and `service.name = ouo-replay`;
-- attributes `ouo.project.id`, `session.id`, `ouo.replay.seq` (int), `ouo.replay.kind = video` and `ouo.replay.encoding = json`.
-
-The receiver adds `ouo.replay.chunk = true`. A routing connector uses it to send these records to `logs/replay` and everything else to `logs`.
+**Replay records.** With `replay_wire: muninn` the receiver emits replay chunks under scope `ouo.replay` (section 9d). Its logs go through the same `routing/replay` connector as OTLP logs: scope `ouo.replay` to Muninn (`logs/replay`) and a body-less index record to Loki (`logs/replay-index`), everything else to Loki. The full config with every processor is `deploy/compose/collector/config.yaml`; the Sentry parts:
 
 ```yaml
 receivers:
@@ -369,6 +364,7 @@ receivers:
     passthrough_upstream: https://o123.ingest.sentry.io  # optional (section 2a)
     mirror: { queue_bytes: 268435456, timeout: 10s }   # section 2b
     state: { max_sessions: 200000, ttl: 4h, replay_hold: 10m, replay_hold_max_bytes: 268435456, log_hold: 1m }
+    replay_wire: muninn                              # section 9d
     projects:
       - sentry_project_id: "4504"
         public_keys: ["<public key>"]
@@ -381,11 +377,13 @@ receivers:
           - { name: preview, upstream: https://sentry-preview.example.com, sentry_project_id: "7", public_key: "<preview key>" }
 
 connectors:
-  routing/sentry:
+  routing/replay:
+    error_mode: propagate
     default_pipelines: [logs]
     table:
-      - condition: attributes["ouo.replay.chunk"] == true   # exact syntax pinned to the ocb manifest version (0.160.0)
-        pipelines: [logs/replay]
+      - context: log
+        condition: instrumentation_scope.name == "ouo.replay"
+        pipelines: [logs/replay, logs/replay-index]
 
 service:
   pipelines:
@@ -395,55 +393,29 @@ service:
       exporters: [otlp_grpc/tempo]
     logs/sentry:
       receivers: [ouosentry]
-      processors: [memory_limiter]
-      exporters: [routing/sentry]
+      processors: [memory_limiter, ouoratelimit, resource/project]
+      exporters: [routing/replay]
     logs:
-      receivers: [otlp, routing/sentry]
-      processors: [memory_limiter, ouoratelimit, resource/project, transform/events, batch]
+      receivers: [routing/replay]
+      processors: [transform/events, batch]
       exporters: [otlp_http/loki]
     logs/replay:
-      receivers: [ouoreplay, routing/sentry]
-      processors: [memory_limiter, ouoratelimit]
-      exporters: [ouoreplay]
+      receivers: [routing/replay]
+      exporters: [otlp_http/muninn]
+    logs/replay-index:
+      receivers: [routing/replay]
+      processors: [transform/replay-ref, transform/events, batch]
+      exporters: [otlp_http/loki]
 ```
 
-The `ouoreplay` receiver's chunk validation and the `ouoreplay` exporter must accept `kind: "video"`. The exporter copies the body through. The receiver's kind check rejects anything other than `rrweb` and `frames` today, which matters only for clients posting video chunks to port 4319 directly. Bridged chunks never pass through that receiver.
 
 Deployment: the Sentry receiver runs in its own single-replica `ouo-collector` deployment until correlation state moves to a shared store (Phase 11). It exports directly to the backends (the main collector requires a Basic project credential). Client-address affinity is not enough for phones that change networks. Operator guide with the failure modes and a Kubernetes manifest: [sentry-bridge-deployment.md](../sentry-bridge-deployment.md).
 
 Metrics: `ouo_sentry_envelopes_total{project,outcome}` (`forwarded`, `passthrough`, `accepted_local`, `rejected`, `upstream_error`), `ouo_sentry_upstream_duration_seconds`, `ouo_sentry_items_total{type,translated}`, `ouo_sentry_translate_dropped_total{reason}` (`queue_full`, `queue_bytes`, `panic`, `malformed`, `encoding`, `replay_unresolved`, `replay_conflict`, `replay_incomplete`, `replay_too_large`, `log_unresolved_overflow`, `user_report_unresolved_overflow`), `ouo_sentry_session_match_total{rule}`, and the mirror metrics of section 2b.
 
-## 11. rum-api: video replay kind
+## 11. (removed) rum-api video replay kind
 
-Additions to `services/rum-api/README.md` and ADR-0006's contract, nothing else changes:
-
-- `POST /v1/replay/chunks` accepts `kind: "video"`. Validation: `schema_version` 1, `started_at > 0`, `ended_at >= started_at`, `viewport.width/height > 0`, `video.container == "mp4"`, `video.mp4` decodes (padded or unpadded base64) to at most `MAX_VIDEO_CHUNK_BYTES` (default 8 MiB) and has `ftyp` at byte offset 4, touches as for frames. `source` is optional and stored.
-- Storage: `<seq>.mp4` and `<seq>.json.gz` (the chunk without `video.mp4`, with `video.bytes`), both written atomically under the per-session lock, mp4 first. `meta.json` `kind: "video"`; mixing kinds is `409` as today.
-- `GET /v1/sessions/{id}/replay`: meta with `kind: "video"`, `viewport`, `platform`, `chunks[].duration_ms`, `frame_count` total.
-- `GET /v1/sessions/{id}/replay/video`:
-
-  ```json
-  {"session_id":"<id>","kind":"video","viewport":{"width":288,"height":624,"scale":1},"platform":"ios",
-   "started_at":1791471538578,"ended_at":1791471548578,
-   "segments":[{"seq":0,"started_at":1791471538578,"ended_at":1791471543578,"duration_ms":5000,"frame_count":5,"bytes":48211,
-                "path":"/v1/sessions/<id>/replay/video/0"}],
-   "touches":[{"ts":1791471540828,"x":120.5,"y":410,"phase":"began"}],
-   "source":{"vendor":"sentry","replay_id":"<32 hex>"}}
-  ```
-
-- `GET /v1/sessions/{id}/replay/video/{seq}`: `video/mp4` through `http.ServeContent` (range requests, `Last-Modified`), `404` when the segment is missing.
-- `409` when the replay is not video; `/replay/events` and `/replay/frames` return `409` for a video replay. All three streaming endpoints set `X-Ouo-Replay-Kind`.
-- Session list and detail: `replay_kind: "video"`, `replay_duration_ms` from the meta, `replay_frame_count` from the video frame counts.
-
-Clarifications from the implementation (rum-api, 2026-10-14):
-
-- Body limit: a video chunk body (base64 mp4 plus envelope) may be up to `base64(MAX_VIDEO_CHUNK_BYTES) + 1 MiB`, about 12.2 MiB by default, compressed and decompressed. A body above it is `413` before parsing; a decoded mp4 above `MAX_VIDEO_CHUNK_BYTES` is `413` too (not `400`). Whatever forwards video chunks to rum-api (the `ouoreplay` exporter) must allow bodies of that size.
-- Optional `video` fields: `encoding` (string), `duration_ms` and `frame_count` (integers >= 0), `frame_rate` (number). A segment's duration is `video.duration_ms`, or `ended_at - started_at` without it. `source.vendor` and `source.replay_id` must be strings when present.
-- `202` body as for the other kinds: `frames` is `video.frame_count`, `touches` the touch count, `events` 0.
-- Meta: `chunks[]` of a video replay carry `duration_ms` and `video_bytes` (mp4 size); `source` is `{vendor, replay_id}` of the first chunk that had one. `segment_id` and `replay_type` stay in the chunk file.
-- Segment endpoint: also `ETag` (size and mtime, so a `seq` replaced within the same second is not served from cache), `Cache-Control: private, no-cache`, `400` for a `seq` outside `0..999999`, `416` for an unsatisfiable range. The manifest's `path` is relative to the rum-api root; the plugin maps it onto its proxy route. Its `source` is `null` when no chunk had one.
-
-Plugin (`plugins/ouo11y-rum-app`): a video player mounted when `replay_kind` is `video`. One `<video>` element per segment in sequence (preload the next), global time to `(segment, offset)` mapping for the scrubber and timeline markers, touch overlay fading over 500 ms as in the frame player, gaps between segments shown as a still of the last frame.
+The MVP replay API that stored and served the bridge's `kind: "video"` chunks was removed with rum-api and the MVP plugin. Bridged video replays are stored in Muninn as `ouo-video/1` (section 9d) and played by `@ouo11y/kit`.
 
 ## 12. Attribute allowlist
 
@@ -469,8 +441,8 @@ Done on 2026-10-14 for iOS; results in `project/reports/sentry-bridge-verificati
 
 1. **Capture.** `examples/sentry-mobile` (Expo app on `@sentry/react-native` 8.30.0, sentry-cocoa 9.30.1) drives an unattended journey on the iOS Simulator (`scripts/journey.sh`). `collector/tools/sentrytap` records every request in front of the bridge (A) and at a fake Sentry behind it (B). Two captures are committed as golden fixtures in `collector/receiver/ouosentryreceiver/testdata/golden/ios-rn-8.30.0/`; findings in `project/kb-archive/sentry-react-native-demo.md` and `project/kb-archive/sentry-envelope-format.md`.
 2. **Unit tests**: envelope parser, msgpack decoder (both fuzzed), forwarding against a fake upstream (body and headers byte-identical, status and rate-limit headers echoed, unknown key `403` and not forwarded, upstream non-2xx not translated, unreachable upstream aborts the connection), translation of a synthetic journey, restart baseline, replay resolution and hold queue, and golden tests on the real captures with an invariant that nothing lands outside its session's window.
-3. **rum-api tests**: video chunk validation, storage, manifest, range request, cross-kind `409`.
-4. **End to end**: `sentrytap compare A B` must report every request byte-identical with identical responses; `examples/sentry-mobile/scripts/verify-bridge.py` derives sessions, errors, transactions and replays from the raw envelopes and checks rum-api, Loki, Tempo and every mp4 (sha256 and AVFoundation decode). A run with the fake Sentry stopped checks that the SDK retries and that ouo records each event once.
+3. **Muninn wire**: unit tests of the `replay_wire: muninn` records (section 9d) in `collector/receiver/ouosentryreceiver`; Muninn stores them as any other chunk.
+4. **End to end**: `sentrytap compare A B` must report every request byte-identical with identical responses; `examples/sentry-mobile/scripts/verify-bridge.py` derives sessions, errors, transactions and replays from the raw envelopes and checks Loki and Tempo (it does not read replays from Muninn yet: N119); the 2026-10 runs also checked every mp4 through rum-api (sha256 and AVFoundation decode). A run with the fake Sentry stopped checks that the SDK retries and that ouo records each event once.
 5. **Real upstream** (N2, 2026-10-18, and again 2026-10-23 for the parity fixes): self-hosted Sentry 26.10 as the upstream, `examples/sentry-mobile` on the iOS Simulator with real taps; counts compared with Sentry's own (`project/kb-archive/sentry-self-hosted.md`). The N2 capture is the golden fixture `ios-rn-8.30.0/selfhosted`; `ios-rn-8.30.0/journey` is also replayed with every replay item and replay id removed, for sessions without a replay.
 6. **SDK versions** (2026-10-23, N3): golden journeys of 7.11.0 and 8.32.0 next to 8.30.0, tested by `versions_test.go`; captured while `examples/sentry-mobile/scripts/verify.py` checked the same run end to end.
 7. **Mirrors and passthrough** (2026-11-15, ADR-0028): unit and failure-injection tests (`mirror_test.go`: a hanging, a `500` and a `429` mirror next to a healthy primary, the byte budget, primary down, credential rewrite, translator panic), and an end-to-end run with self-hosted Sentry 26.10 as the primary and a recording upstream as the mirror (`project/agents/sentry-demo/reports/sentry-mirror-readiness.html`).

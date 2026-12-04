@@ -69,7 +69,7 @@ Both reject with 400:
 - a patch outside the most recent full image (its size is read from the JPEG header), with a non-integer or non-positive coordinate or size, or whose JPEG is not `w` x `h`;
 - `patches` in a chunk with `schema_version: 1`.
 
-rum-api stores and serves frames unchanged. Upgrade order: rum-api and plugin, then collector, then SDKs ([`operations/upgrade.md`](../operations/upgrade.md) section 4).
+The MVP stack (rum-api) stored and served frames unchanged. For the upgrade order and the schema rule today, see [`operations/upgrade.md`](../operations/upgrade.md) section 4.
 
 ## Capture rules (iOS)
 

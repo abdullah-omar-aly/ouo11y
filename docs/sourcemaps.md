@@ -249,7 +249,7 @@ npx eas-cli update --skip-bundler --input-dir dist --branch production --message
 
 ## Checking an upload
 
-The upload prints each debug id. From the private network, Muninn's read routes ([spec section 13.3](specs/muninn.md#133-reads-private-read-token)) show what is stored:
+The upload prints each debug id. From the private network, Muninn's read routes ([spec section 13.3](specs/muninn.md#133-reads-private-read-or-admin-token)) show what is stored:
 
 ```bash
 curl -s -H "Authorization: Bearer $MUNINN_READ_TOKEN" "$MUNINN/api/v1/projects/web-store/debug-files/sourcemap/<debug id>/meta"

@@ -22,5 +22,5 @@
 | [first-party-endpoint.md](first-party-endpoint.md) | serve the collector from the site's own origin so ad blockers do not drop browser telemetry: relative `endpoint`, nginx, Caddy, Next.js and Vite routes, rate limiting behind a proxy, `sendBeacon` through the proxy |
 | [compatibility.md](compatibility.md) | compatibility matrix: which SDK, collector, Muninn, kit and chart lines work together, replay `schema_version`; checked on every release PR |
 | [operations/existing-lgtm.md](operations/existing-lgtm.md) | run ouo on an existing Loki / Tempo / Mimir (and the customer's own OTel collectors): the additive Loki label block that keeps the customer's labels, delete-by-user needs, Tempo and Mimir needs, retention alignment, tenant headers, Helm and compose paths, verification |
-| [operations/upgrade.md](operations/upgrade.md) | operator upgrade procedure (compose and Helm), replay schema-version rule, rollback (index: [operations/index.md](operations/index.md)) |
+| [operations/upgrade.md](operations/upgrade.md) | operator upgrade procedure (compose and Helm), stored data versions (Muninn layout, replay formats), rollback (index: [operations/index.md](operations/index.md)) |
 | [benchmarks.md](benchmarks.md) | device-cost benchmark ouo vs Sentry: fairness rules, tiers, metrics, how to run it, proposed release gate (B3) |

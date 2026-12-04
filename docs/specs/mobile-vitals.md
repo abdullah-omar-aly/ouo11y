@@ -1,6 +1,6 @@
 # Mobile vitals specification
 
-Status: normative from 2026-10-23 (checklist A4 for the Sentry bridge, G2 for the ouo React Native SDK). Both producers emit exactly the records below, so rum-api and the plugin read one format whatever the path.
+Status: normative from 2026-10-23 (checklist A4 for the Sentry bridge, G2 for the ouo React Native SDK). Both producers emit exactly the records below, so a reader (`libs/ouo-go`, `Loki.SessionVitals`) reads one format whatever the path.
 
 Producers:
 
@@ -92,9 +92,9 @@ The bridge also keeps `ouo.sentry.session_match` and `ouo.sentry.measurement.*` 
 3. At most one `ouo.app.start` per session, at most one `ouo.screen.display` per navigation.
 4. `session.id` is the session the end of the interval falls in.
 
-## 4. Thresholds used by rum-api and the plugin
+## 4. Thresholds
 
-Ratings shown in the plugin (`good`, `needs-improvement`, `poor`), from Android vitals and Apple's guidance; they are display hints and not stored:
+Ratings (`good`, `needs-improvement`, `poor`) that `ouo-go` attaches to each record in `vitals[]` and to `summary.app_start` (the other summaries carry none), from Android vitals and Apple's guidance; they are display hints and not stored:
 
 | Vital | good | poor |
 |---|---|---|
@@ -135,11 +135,9 @@ From each `transaction` item's `measurements` (observed names and units in @sent
 - Trace and span id: the transaction's root span.
 - Session resolution as for the transaction (sentry-bridge spec section 8). Only one `ouo.app.start` per session is emitted (the receiver remembers it per `sid`).
 
-## 7. rum-api
+## 7. Reading (`ouo-go`)
 
-> Removed: rum-api, the MVP Grafana plugin and the `ouoreplay` receiver/exporter were removed on 2026-11-15. Vitals are read with `ouo-go` (`vitals.go`); the endpoint below is the MVP record.
-
-- `GET /v1/sessions/{id}/vitals`:
+- `Loki.SessionVitals(ctx, project, session, range)` (`libs/ouo-go/vitals.go`) returns, as JSON:
 
   ```json
   {"session_id":"<id>",
@@ -148,14 +146,15 @@ From each `transaction` item's `measurements` (observed names and units in @sent
               "frames":{"total":1840,"slow":31,"frozen":0,"slow_ratio":0.0168},
               "stalls":{"count":2,"total_ms":340,"longest_ms":220}},
    "vitals":[{"ts":"2026-10-23T10:00:03.316Z","name":"ouo.screen.display","screen":"Home",
-              "trace_id":"<32 hex>","span_id":"<16 hex>","values":{"ttid_ms":3316.2},"rating":"poor"}]}
+              "trace_id":"<32 hex>","span_id":"<16 hex>","values":{"ttid_ms":3316.2},"rating":"poor"}],
+   "truncated":false}
   ```
 
-  `summary` fields are absent (not zero) when the session has no record of that kind. `vitals[].values` holds the record's numeric attributes without their prefix (`ttid_ms`, `duration_ms`, `total`, `slow`, `frozen`, `delay_ms`, `count`, `longest_ms`, ...), `type` for app starts.
-- The session detail timeline (`GET /v1/sessions/{id}`, `timeline[]`) returns the four event names with type `vital`.
-- Session list and detail: `app_start_ms` and `app_start_type` when the session has an `ouo.app.start`.
+  `summary` fields are absent (not zero) when the session has no record of that kind. `vitals[].values` holds the record's numeric attributes without their prefix (`ttid_ms`, `duration_ms`, `total`, `slow`, `frozen`, `delay_ms`, `count`, `longest_ms`, ...), `type` for app starts. `truncated` is true when the session has more vital records in the range than `EventLimit`.
 
-## 8. Plugin
+## 8. Display (a client's plugin)
+
+What the MVP plugin showed, a guide for a client's own plugin built on `ouo-go` and `@ouo11y/kit`:
 
 - Session header: app start (type, duration, rating colour), TTID p50 / max, slow and frozen frames, stalls; hidden when the session has none.
 - Timeline: one entry per record, titled `App start (cold) 3.06 s`, `Home displayed in 3.32 s`, `Janky frames 5 / 120 (1 frozen)`, `2 JS stalls, longest 220 ms`, coloured by rating.
