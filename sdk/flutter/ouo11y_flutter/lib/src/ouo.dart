@@ -170,7 +170,7 @@ class _Rum {
   }
 
   /// One event: a log record with `eventName` (Muninn reads it) and the `event.name` attribute
-  /// (Loki's `event_name`, which rum-api reads), plus the session identifiers every record
+  /// (Loki's `event_name`, which `libs/ouo-go` reads), plus the session identifiers every record
   /// carries (docs/specs/mobile-sdk.md rule 2); the SDK's values win over the app's.
   void emit(
     String name,
