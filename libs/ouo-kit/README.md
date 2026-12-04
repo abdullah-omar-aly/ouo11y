@@ -57,7 +57,7 @@ const marks = useMemo(() => activityMarks(activity), [activity]);
 // activity.steps, activity.calls, activity.console: a list beside it; a row calls player.current.seek(row.time)
 ```
 
-[`examples/kit-player`](../../examples/kit-player/README.md) is this page, runnable, on a made-up recording.
+
 
 ## Theming
 

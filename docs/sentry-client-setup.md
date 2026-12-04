@@ -1,6 +1,6 @@
 # Sentry client setup for the ouo bridge
 
-For teams that keep `@sentry/react-native` and send its traffic through the ouo Sentry bridge (path 3, [ADR-0008](adr-archive/0008-sentry-sdk-bridge.md), [spec](specs/sentry-bridge.md)). The bridge forwards every envelope to your Sentry unchanged and translates a copy into ouo, so most of this page is about the **traces between your app and your backend**, which only you can configure. The runnable reference is [`examples/sentry-mobile`](../examples/sentry-mobile/README.md); its `verify` checks every point below (checklist N24).
+For teams that keep `@sentry/react-native` and send its traffic through the ouo Sentry bridge (path 3, [ADR-0008](adr-archive/0008-sentry-sdk-bridge.md), [spec](specs/sentry-bridge.md)). The bridge forwards every envelope to your Sentry unchanged and translates a copy into ouo, so most of this page is about the **traces between your app and your backend**, which only you can configure.
 
 Supported SDK versions: [compatibility.md](compatibility.md#sentry-sdks-through-the-bridge). Operators: the bridge runs as **one replica** (its session state is in memory), see [sentry-bridge-deployment.md](sentry-bridge-deployment.md).
 
@@ -15,7 +15,7 @@ Sentry.init({
 
 Same public key and project id as your Sentry DSN; only the host changes. The bridge's project table maps `(project id, public key)` to the ouo project and to your Sentry upstream. Nothing else in the SDK changes, and Sentry keeps receiving everything.
 
-**Expo with @sentry/react-native 8: check that the native SDK starts.** The Expo config plugin writes a `sentry.options.json` when the plugin has `options`, or when `SENTRY_ENVIRONMENT` is set at prebuild. In a Release build the JS SDK then skips starting sentry-cocoa / sentry-android ("Using options file. Native SDK is expected to be initialized before JS") and expects your `AppDelegate` / `MainApplication` to start it (the plugin's `useNativeInit`). Without that native start, nothing is sent at all, to Sentry or to ouo. JS errors, transactions, sessions and replays all travel through the native transport. Either set `useNativeInit: true` in the plugin, or pass `autoInitializeNativeSdk: true` to `Sentry.init` as `examples/sentry-mobile` does.
+**Expo with @sentry/react-native 8: check that the native SDK starts.** The Expo config plugin writes a `sentry.options.json` when the plugin has `options`, or when `SENTRY_ENVIRONMENT` is set at prebuild. In a Release build the JS SDK then skips starting sentry-cocoa / sentry-android ("Using options file. Native SDK is expected to be initialized before JS") and expects your `AppDelegate` / `MainApplication` to start it (the plugin's `useNativeInit`). Without that native start, nothing is sent at all, to Sentry or to ouo. JS errors, transactions, sessions and replays all travel through the native transport. Either set `useNativeInit: true` in the plugin, or pass `autoInitializeNativeSdk: true` to `Sentry.init`.
 
 ## 2. Backend correlation: `propagateTraceparent` and `tracePropagationTargets`
 
@@ -31,7 +31,7 @@ Sentry.init({
 ```
 
 - `tracePropagationTargets` entries are substrings or regular expressions matched against the request URL. List **your backends only**. A broad entry such as `"localhost"` or `/.*/` also adds `traceparent`, `sentry-trace` and `baggage` to third-party APIs, which then fail CORS or leak your trace ids.
-- The backend's CORS must allow `traceparent`, `tracestate`, `baggage` and `sentry-trace` (browsers and web views drop non-allowed headers silently). `examples/backend` shows the header list.
+- The backend's CORS must allow `traceparent`, `tracestate`, `baggage` and `sentry-trace` (browsers and web views drop non-allowed headers silently).
 - This is an app change, so it ships with your next app release. Older releases keep sending `sentry-trace` only, and their backend traces stay separate.
 
 ## 3. `tracesSampleRate`: 1.0, or accept dropped backend traces
@@ -40,7 +40,7 @@ Sentry sets the sampled flag in `traceparent` from `tracesSampleRate`. Below 1.0
 
 Choose one:
 
-- `tracesSampleRate: 1.0` (what the examples use): every request is traced on both sides. Sentry bills transactions, so check your quota. The bridge passes Sentry's `429` and `X-Sentry-Rate-Limits` back to the SDK unchanged.
+- `tracesSampleRate: 1.0`: every request is traced on both sides. Sentry bills transactions, so check your quota. The bridge passes Sentry's `429` and `X-Sentry-Rate-Limits` back to the SDK unchanged.
 - A lower rate, knowingly. ouo then shows backend traces only for the sampled share, and `trace_count` in ouo is lower than the request count.
 - Keep the backend tracing everything whatever the client says, with a backend sampler that ignores the parent's flag (for example `AlwaysOn` instead of `ParentBased`). Backend traces are then complete, but unsampled requests appear as backend-only traces with an orphan parent span id: the app's span was never recorded.
 
@@ -50,7 +50,7 @@ When a request starts with no active span (no navigation, interaction or manual 
 
 - Keep `enableAutoPerformanceTracing` (default on) and React Navigation's integration so screens and their data loads are inside a transaction.
 - Wrap requests started outside screens (timers, background sync, startup work before the first screen) in `Sentry.startSpan({ name, op: "task" }, () => fetch(...))`.
-- `examples/sentry-mobile` starts every action in its own trace (`startNewTrace`) and its `verify` fails on any orphan parent.
+- Or start every user action in its own trace (`Sentry.startNewTrace`).
 
 ## 5. Breadcrumbs: a `beforeBreadcrumb` filter
 
@@ -74,12 +74,12 @@ Breadcrumb messages and `data` are app content: they reach Sentry and ouo as the
 
 ## 6. Never send to the bridge while the ouo SDK also runs (parallel mode)
 
-During a rollout from Sentry to the ouo SDK ([examples/sentry-mobile/ROLLOUT.md](../examples/sentry-mobile/ROLLOUT.md)), a device in the `parallel` cohort runs both SDKs. On those devices Sentry must use your **direct** Sentry DSN, never the bridge:
+During a rollout from Sentry to the ouo SDK, a device in the `parallel` cohort runs both SDKs. On those devices Sentry must use your **direct** Sentry DSN, never the bridge:
 
 - The ouo SDK already reports the session to ouo. Through the bridge the same session would arrive twice, under two session ids.
 - The ouo SDK, initialised after Sentry, owns `traceparent`, so Sentry adds none of its own. Bridged Sentry spans would then never be the backend span's parent, and ouo would show broken traces.
 
-`examples/sentry-mobile` picks the DSN per cohort (`src/sentry.ts`). Its default build runs Sentry only (`OUO_RUM_MODE=sentry`), and its `verify` fails when a span of the other path appears in the window.
+Pick the DSN per cohort at startup, before `Sentry.init`.
 
 ## 7. Session durations differ by about 30 s (C9)
 
@@ -98,11 +98,3 @@ Run your app's main flow, then in ouo:
 - No backend span in that trace points at a missing parent.
 - The backend's request count matches the traces.
 
-The examples automate exactly this (`examples/tools/tracecheck.py`). Point it at your own stack:
-
-```bash
-python3 -I examples/tools/tracecheck.py --tempo <tempo url> --loki <loki url> --backend-url <backend url> \
-  --client <service name the bridge gives your app> --path sentry --start <unix s> --end <unix s>
-```
-
-`--loki` needs your backend's per-request log line, as `examples/backend` writes it (`request` with `trace_id` and trace `flags`). Leave the option out otherwise.

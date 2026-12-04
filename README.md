@@ -27,7 +27,7 @@ Only want to run the stack, without the source? Copy
 inlined). From a clone:
 
 ```bash
-# 1. the platform: Grafana, Loki, Tempo, Mimir, OTel Collector, Muninn + MinIO, demo backend
+# 1. the platform: Grafana, Loki, Tempo, Mimir, OTel Collector, Muninn + MinIO
 cp deploy/compose/.env.example deploy/compose/.env    # edit the OUO_*_PORT values if ports collide
 docker compose -f deploy/compose/compose.yaml up -d --build
 deploy/scripts/wait-ready.sh
@@ -36,14 +36,10 @@ deploy/scripts/wait-ready.sh
 npm install
 npm run -w sdk/browser build
 npm run -w sdk/react-native build
-
-# 3. the web demo (storefront instrumented with @ouo11y/browser)
-npm run -w examples/ouo-web dev                          # http://localhost:5173
 ```
 
 Open Grafana at `http://localhost:${OUO_GRAFANA_PORT:-3000}` (admin / testing567) and use
-Explore on Loki and Tempo. Use the web demo's Chaos page to produce errored and crashed
-sessions. The mobile demo is in `examples/ouo-mobile` (Expo; see its README).
+Explore on Loki and Tempo.
 
 Check the pipeline:
 
@@ -53,8 +49,7 @@ deploy/scripts/smoke.sh                              # 1 trace, 1 log, 1 metric 
 ```
 
 Unit tests: `npm run -w sdk/browser test`, `npm run -w sdk/react-native test`,
-`cd services/muninn && go test ./...`, `cd libs/ouo-go && go test ./...`,
-`cd examples/backend && go test ./...`.
+`cd services/muninn && go test ./...`, `cd libs/ouo-go && go test ./...`.
 
 ## Where things live
 
@@ -65,8 +60,6 @@ Unit tests: `npm run -w sdk/browser test`, `npm run -w sdk/react-native test`,
 | `services/muninn` | Muninn, the replay and debug-file store (Go) |
 | `libs/` | `ouo-go` (Go) and `@ouo11y/kit`, generic libraries for a client's own plugin |
 | `deploy/` | `compose/` local stack and configs, `helm/` chart, `vm/` single-VM install, `envs/` named local environments (`ouo-env`), `images/`, `scripts/` |
-| `examples/` | demo apps (web, React Native, iOS, Sentry, backend, kit player), quickstarts and example tooling |
-| `examples/quickstarts` | standalone apps run against the one-file stack, `tiny-shop-otel` (plain OpenTelemetry, no ouo SDK) |
 | `tests/e2e` | `muninn/`, the Muninn end-to-end check |
 | `docs/` | user-facing docs: [vision](docs/VISION.md), [specs](docs/specs/), [ADRs](docs/adr/README.md), [operations](docs/operations/index.md), [releasing](docs/releasing.md) ([index](docs/index.md)) |
 | `project/` | how the project is run, not shipped: `agents/` (one folder per agent), `kb/` (knowledge base), `kb-archive/` (MVP-era knowledge base), `tracker/` ([checklist](project/tracker/checklist.md) and phase trackers), `reports/` (HTML verification reports) |

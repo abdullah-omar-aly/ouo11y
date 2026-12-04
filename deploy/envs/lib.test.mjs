@@ -25,8 +25,8 @@ test("hosts: main has no env label, the others do", () => {
 });
 
 test("port blocks: main keeps the SDK defaults, others never collide", () => {
-  assert.deepEqual(lib.portsOf(0), { otlp: 4318, sentry: 4320, backend: 8082 });
-  assert.deepEqual(lib.portsOf(1), { otlp: 20010, sentry: 20012, backend: 20013 });
+  assert.deepEqual(lib.portsOf(0), { otlp: 4318, sentry: 4320 });
+  assert.deepEqual(lib.portsOf(1), { otlp: 20010, sentry: 20012 });
   const seen = new Set();
   for (let b = 0; b < 100; b++) for (const p of Object.values(lib.portsOf(b))) { assert.ok(!seen.has(p)); seen.add(p); }
   assert.equal(lib.allocateBlock("main", [5]), 0);
@@ -88,14 +88,14 @@ test("overlay: labels, routes, published ingest ports, no other host ports", () 
   assert.match(y, /"ouo\.env=sbx"/);
   assert.match(y, /"ouo\.session=s1"/);
   assert.match(y, /traefik\.http\.routers\.ouo-sbx-grafana\.rule=Host\(`grafana\.sbx\.ouo\.localhost`\)/);
-  assert.doesNotMatch(y, /4319|rum-api/);
+  assert.doesNotMatch(y, /4319|rum-api|backend|8081/);
   assert.match(y, /"20010:4318"/);
-  assert.match(y, /"20013:8081"/);
+  assert.match(y, /"20012:4320"/);
   for (const svc of lib.UNPUBLISHED) assert.match(y, new RegExp(`  ${svc}:[\\s\\S]*?ports: !reset \\[\\]`));
   assert.match(y, /GF_SECURITY_ADMIN_PASSWORD: "testing567"/);
   assert.match(y, /GF_SERVER_ROOT_URL: "http:\/\/grafana\.sbx\.ouo\.localhost\/"/);
   // every service block appears once (duplicate YAML keys would silently drop config)
-  for (const svc of ["grafana", "otel-collector", "backend"]) assert.equal(y.split(`\n  ${svc}:\n`).length, 2, svc);
+  for (const svc of ["grafana", "otel-collector"]) assert.equal(y.split(`\n  ${svc}:\n`).length, 2, svc);
 });
 
 test("overlay: Muninn routed, its and MinIO's loopback ports dropped", () => {

@@ -39,7 +39,7 @@ collector/
 The reference configuration is `deploy/compose/collector/config.yaml`; the development
 project registry is `deploy/compose/collector/projects.htpasswd` (`demo` /
 `pt_dev_demo_0000000000000000` for apps, `internal` / `pt_dev_internal_00000000000000` for
-Muninn's and the demo backend's own telemetry; local use only).
+Muninn's own telemetry; local use only).
 
 ## Build
 

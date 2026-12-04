@@ -6,7 +6,7 @@ Envelopes captured byte for byte by `sentrytap` between `@sentry/react` 11.11.0 
 - Binary captures also have a `.decoded.json`: envelope header, item headers, decompressed rrweb events for `replay_recording`, and a size/magic-bytes note for binary attachments.
 - Redaction: DSN public key replaced by 32 zeros everywhere (query string, DSC, baggage, network bodies inside replay), time zone replaced by `Etc/Redacted`. Both keep the byte length, so item `length` headers stay valid. The replay recordings that contained the key (`replay-session-seg1`, `replay-buffer-seg0-on-error`, `replay-canvas-static-seg1`) were decompressed, redacted and recompressed with zlib level 6, so their bytes differ from the wire and `body_len` in their `.http.json` is the original length. All other files are the exact wire bytes after the same-length replacements.
 - Event, trace, replay and profiler ids are real and can be looked up in the self-hosted Sentry.
-- Decode any of them with `python3 -I examples/sentry-web/scripts/decode_captures.py <dir>` (see [the demo README](../../../../../../examples/sentry-web/README.md)).
+- Decode any of them with `python3 -I examples/sentry-web/scripts/decode_captures.py <dir>` (see the sentry-web demo README (removed 2026-12-04; in git history)).
 
 | Path | What it is |
 |---|---|

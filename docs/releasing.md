@@ -130,13 +130,9 @@ Before merging the release PR:
 3. [ ] Rehearse the publish: Actions > `release-<x>` > Run workflow on the release PR branch,
    tag = the tag you will push (e.g. `browser-v0.3.0`). Green means it builds, the versions
    match, and (npm) `npm publish --dry-run` or (ios) `git push --dry-run` to the mirror pass.
-   - [ ] **`react-native`, major release (a minor opts in): device-cost benchmark.** Actions >
-     `benchmark` > Run workflow with `ouo_ref` = the release PR branch. Green means no metric
-     regressed against the previous `react-native-v*` release beyond the thresholds in
-     [`benchmarks.md`](benchmarks.md) section 5 (simulator, latest stable Sentry). A red gate
-     blocks the release unless you override it with a written reason on the PR. Then run the
-     iPhone benchmark by hand (`benchmarks.md` section 4) and commit its result folder to
-     `project/reports/benchmarks/` with the release.
+   - [ ] **`react-native`, major release: device-cost benchmark.** Its harness and the
+     `benchmark` workflow were removed with `examples/` (2026-12-04); until a new one exists,
+     record in the release PR that the gate of [`benchmarks.md`](benchmarks.md) was not run.
 4. [ ] Merge the release PR (squash).
 
 Tag (on the merge commit, from an up-to-date clone):
@@ -165,8 +161,7 @@ After the tag:
 9. [ ] Images: pins that should follow the new version (chart defaults, `deploy/compose/.env.example`,
    `deploy/compose/compose.images.yaml`) are bumped in a
    follow-up PR, and `deploy/scripts/gen-quickstart.sh` (reads ghcr.io anonymously) regenerates
-   `deploy/compose/quickstart.yaml` with the new version and digest; then
-   `node examples/quickstarts/check-embeds.mjs --write` updates the guides that embed it. The
+   `deploy/compose/quickstart.yaml` with the new version and digest. The
    quickstart follows `:latest` (moved only by the newest final release of an image), so it
    takes each image's configs from the commit its own tag points at: images released from
    different commits are fine. CI job `quickstart` fails on main from the tag until this PR

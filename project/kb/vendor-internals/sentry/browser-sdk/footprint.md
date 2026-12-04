@@ -6,7 +6,7 @@
 
 ## 1. Measured: tree-shaken app bundles (observed)
 
-Method: [examples/sentry-web/scripts/size.mjs](../../../../../examples/sentry-web/scripts/size.mjs) builds one Vite 7.2.2 app per variant (Rollup tree-shaking, esbuild minify, Vite's default browser target, `__SENTRY_DEBUG__` defined as `false`). Each entry only imports `@sentry/browser` and calls `init` with the listed integrations. Sizes are of the emitted JS: raw, gzip level 9, brotli quality 11 (Node `zlib`). Run on 2026-11-10 with `npm run size`.
+Method: examples/sentry-web/scripts/size.mjs (removed 2026-12-04; in git history before the examples clean-up) builds one Vite 7.2.2 app per variant (Rollup tree-shaking, esbuild minify, Vite's default browser target, `__SENTRY_DEBUG__` defined as `false`). Each entry only imports `@sentry/browser` and calls `init` with the listed integrations. Sizes are of the emitted JS: raw, gzip level 9, brotli quality 11 (Node `zlib`). Run on 2026-11-10 with `npm run size`.
 
 | Variant (cumulative) | raw KiB | gzip KiB | brotli KiB |
 |---|---|---|---|

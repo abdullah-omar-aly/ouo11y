@@ -13,7 +13,6 @@
 | [specs/muninn.md](specs/muninn.md) | draft: Muninn replay store contract: OTLP ingest of `ouo.replay.chunk` and `ouo.replay.ended`, Collector requirements (durable 2xx, routing, reference records), storage layout, read and delete API, retention and tenancy (ADR-0019, proposed) |
 | [adr/](adr/README.md) | architecture decision records |
 | [adr-archive/](adr-archive/README.md) | MVP-era architecture decision records |
-| [../examples/quickstarts/index.md](../examples/quickstarts/index.md) | standalone quickstart apps against the one-file stack: `tiny-shop-otel` (no ouo SDK: OpenTelemetry by hand) |
 | [sourcemaps.md](sourcemaps.md) | readable stacks from minified web apps: upload tokens, `ouo-sourcemaps inject` / `upload`, Vite / webpack / Next.js setups, what a reader gets back, troubleshooting, retention (ADR-0011) |
 | [symbolication.md](symbolication.md) | readable native iOS crashes: build UUIDs, `ouo-sourcemaps upload-dsym`, where Xcode puts dSYMs, what a reader gets back, checking an upload, limits (ADR-0011 section 7) |
 | [releasing.md](releasing.md) | the one releasing document: components and tags, versioning, conventional commits, release-please flow, the founder's release checklist, dry runs, pull access, accounts and secrets, supply chain |

@@ -96,6 +96,10 @@ replays stay readable. Inputs and images stay masked, and `ouo-mask` still appli
 
 ## Reproduce
 
+**Removed 2026-12-04:** the `examples/ouo-web` and `examples/ouo-mobile` apps these steps use went
+with the MVP examples (they are in git history). The steps stay as the record of how the proof ran;
+a rerun needs the new examples.
+
 1. `deploy/envs/ouo-env up <env>`.
 2. Web: `examples/ouo-web/scripts/run.sh --env <env>` builds the app; serve `examples/ouo-web/dist`
    (`npx vite preview --port 4173`), type into the checkout form, open the session in the ouo11y

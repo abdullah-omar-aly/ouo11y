@@ -12,7 +12,7 @@
 # collector/projects.htpasswd. The collector stamps ouo.project.id, rate-limits,
 # forwards telemetry to Tempo / Loki / Mimir and replay chunks to Muninn, which stores
 # them in MinIO (docs/specs/muninn.md).
-# Muninn, MinIO, Loki, Tempo, Mimir and the demo backend are internal services; their
+# Muninn, MinIO, Loki, Tempo and Mimir are internal services; their
 # host ports below exist for the laptop only (deploy/vm/compose.tls.yaml re-binds
 # them to 127.0.0.1, Kubernetes gives them ClusterIP Services).
 #
@@ -137,28 +137,6 @@ services:
       - loki
       - tempo
       - mimir
-
-  backend:
-    build:
-      context: ../../examples/backend
-    ports:
-      - "${OUO_BACKEND_PORT:-8081}:8081"
-    environment:
-      PORT: "8081"
-      # In-network OTLP to the collector with the `internal` project's Basic credential
-      # (base64 of "internal:pt_dev_internal_00000000000000"): the platform's own
-      # telemetry has its own rate-limit buckets and never spends a client project's
-      # quota. Every OTLP client needs a credential, trusted or not; `%20` is the OTLP
-      # env-var encoding of the space.
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
-      OTEL_EXPORTER_OTLP_HEADERS: ${OUO_BACKEND_OTLP_HEADERS:-Authorization=Basic%20aW50ZXJuYWw6cHRfZGV2X2ludGVybmFsXzAwMDAwMDAwMDAwMDAw}
-      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
-      OTEL_SERVICE_NAME: demo-backend
-      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=local
-      # The demo API is called by the browser directly, so it keeps its own CORS.
-      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
-    depends_on:
-      - otel-collector
 
   # MinIO (S3 compatible object storage): Muninn's replay and debug-file store. The
   # official minio/minio images are no longer published; pgsty/minio is the

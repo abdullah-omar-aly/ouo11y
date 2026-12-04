@@ -5,8 +5,7 @@
 # The ouo collector and Muninn are pulled from ghcr.io at the versions pinned in
 # deploy/compose/.env (see .env.example), so no Go toolchain or ocb is needed and
 # services/ and collector/ can be absent. Grafana, Loki, Tempo, Mimir and MinIO are stock
-# upstream images either way. The demo backend is still built from examples/backend (it is
-# example code, not a released image); delete that service when you do not need it.
+# upstream images either way.
 #
 # The ghcr.io/ouo11y images are public: no `docker login`. A pull that fails with `denied`
 # means an old, expired ghcr.io login: `docker logout ghcr.io`.

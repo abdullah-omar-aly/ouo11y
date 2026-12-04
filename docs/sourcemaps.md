@@ -157,7 +157,7 @@ module.exports = getDefaultConfig(__dirname, {
 });
 ```
 
-`examples/ouo-mobile/metro.config.js` does this. The snippet goes on the line of Metro's prelude (bare) or right after it (Expo), runs before any module, and adds about 200 bytes of bytecode. Development bundles get no id.
+The snippet goes on the line of Metro's prelude (bare) or right after it (Expo), runs before any module, and adds about 200 bytes of bytecode. Development bundles get no id.
 
 An app that already uses Sentry's Metro plugin (`withSentryConfig`, `getSentryExpoConfig`) can keep it: the SDK reads Sentry's registry when no ouo id is registered, and the CLI finds Sentry's id in the bytecode. Use one of the two, not both.
 

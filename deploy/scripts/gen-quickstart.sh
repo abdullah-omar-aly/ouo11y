@@ -328,14 +328,14 @@ EOF
 # as Compose itself resolves it (compose.yaml + compose.images.yaml, variables left
 # uninterpolated): same services, images (up to the version default), commands, entrypoints,
 # environment and ports, and every read-only file compose.yaml bind-mounts is a config at the
-# same target. Allowed difference: no backend (demo code built from source).
+# same target.
 check_services() {
   python3 - <(cd "$C" && docker compose -f compose.yaml -f compose.images.yaml config --no-interpolate --format json) \
     <(docker compose -f "$OUT" config --no-interpolate --format json) <<'PY'
 import json, os, re, sys
 load = lambda p: json.load(open(p))["services"]
 ref, qs = map(load, sys.argv[1:])
-SKIP = {"backend"}
+SKIP = set()
 # ${OUO_X_VERSION:-0.5.0} in compose.images.yaml, ${OUO_X_VERSION:-latest} in the quickstart.
 unpin = lambda image: re.sub(r"(_VERSION):-[^}]*\}", r"\1}", image or "")
 errors = [f"service {n} is in compose.yaml but not in quickstart.yaml" for n in ref if n not in SKIP and n not in qs]

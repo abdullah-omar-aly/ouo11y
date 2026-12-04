@@ -1,9 +1,0 @@
-{
-  "platforms": ["apple", "android"],
-  "apple": {
-    "modules": ["OuoChaosModule"]
-  },
-  "android": {
-    "modules": ["dev.ouo.chaos.OuoChaosModule"]
-  }
-}

@@ -34,7 +34,7 @@ deploy/envs/ouo-env proxy up|down        # the shared proxy (up is implicit in `
 ## Hostnames
 
 Through the proxy on port 80: `grafana`, `otlp` (4318), `sentry-bridge`
-(4320, the collector's Sentry bridge), `collector` (health), `backend`, `loki`, `tempo`, `mimir`, `muninn`, each as
+(4320, the collector's Sentry bridge), `collector` (health), `loki`, `tempo`, `mimir`, `muninn`, each as
 `http://<name>.<env>.ouo.localhost` (main: `http://<name>.ouo.localhost`). Traefik's dashboard is
 http://traefik.ouo.localhost.
 
@@ -64,13 +64,14 @@ edit (`.local` would be mDNS on macOS and slow). The collector's CORS allows `ht
 
 Only what an SDK on a simulator or phone needs is published on the host, per env block:
 
-| Env | OTLP/HTTP | Sentry bridge | demo backend |
-|---|---|---|---|
-| `main` (block 0) | 4318 | 4320 | 8082 (8081 is Metro's) |
-| `sbx` (block 1) | 20010 | 20012 | 20013 |
-| ephemeral block n ≥ 2 | 20000+10n | +2 | +3 |
+| Env | OTLP/HTTP | Sentry bridge |
+|---|---|---|
+| `main` (block 0) | 4318 | 4320 |
+| `sbx` (block 1) | 20010 | 20012 |
+| ephemeral block n ≥ 2 | 20000+10n | +2 |
 
-Offset +1 (the removed replay port 4319) stays unused so existing envs keep their ports.
+Offsets +1 (the removed replay port 4319) and +3 (the removed demo backend) stay unused so
+existing envs keep their ports.
 
 `ouo-env ls` shows each env's OTLP port; the block is kept for the env's lifetime (state file).
 

@@ -122,5 +122,5 @@ cd sdk/android
 ```
 
 CI (`ci.yml`, job `android`, on the Mac runner) runs the unit tests, builds the library and its
-instrumented tests, and compiles the Expo module inside `examples/ouo-mobile`. The emulator runs and the
+instrumented tests. The emulator runs and the
 pixel test are run by hand.

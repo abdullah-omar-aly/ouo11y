@@ -14,7 +14,7 @@
 // instruction, which is what Hermes prints as the column of an "address at" frame).
 //
 // Needs sdk/sourcemaps built (npm ci at the root, npm run build -w @ouo11y/sourcemaps) and
-// `npm ci` in the React Native app (default examples/ouo-mobile, override with RN_PROJECT):
+// `npm ci` in a React Native app, given as RN_PROJECT (the old examples/ouo-mobile was removed 2026-12-04):
 //
 //   node libs/ouo-go/symbolicate/testdata/hermes/generate.mjs
 import { execFileSync } from "node:child_process";
@@ -24,7 +24,8 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../../../../..");
-const rn = path.resolve(process.env.RN_PROJECT ?? path.join(repo, "examples/ouo-mobile"));
+if (!process.env.RN_PROJECT) throw new Error("set RN_PROJECT to a React Native app folder (with node_modules)");
+const rn = path.resolve(process.env.RN_PROJECT);
 const cli = path.join(repo, "sdk/sourcemaps/dist/cli.js");
 const metroPlugin = path.join(repo, "sdk/sourcemaps/dist/metro.cjs");
 const bin = { darwin: "osx-bin", linux: "linux64-bin", win32: "win64-bin" }[process.platform];

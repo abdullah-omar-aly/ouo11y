@@ -64,7 +64,7 @@ Which Sentry SDK versions the `ouosentry` bridge (collector) is tested against
 ([`specs/sentry-bridge.md`](specs/sentry-bridge.md), checklist N3). Each captured version has a golden
 journey in `collector/receiver/ouosentryreceiver/testdata/golden/ios-rn-<version>/` and a row in
 `versions_test.go`: launch, navigation, network calls, a shop round, errors, 40 s background, native
-crash, relaunch, captured from `examples/sentry-mobile` on the iOS 27 simulator. Client setup:
+crash, relaunch, captured from the former `examples/sentry-mobile` app (removed 2026-12-04) on the iOS 27 simulator. Client setup:
 [`sentry-client-setup.md`](sentry-client-setup.md).
 
 | `@sentry/react-native` | sentry-cocoa | Status | Notes |
@@ -78,10 +78,9 @@ Not built yet (medium term, checklist N3 and B6): native `sentry-cocoa` apps wit
 and `sentry-java` / `sentry-android` (no Android envelope or replay has been captured). Browser SDKs
 are out of scope: the bridge has no CORS and does not translate rrweb replays.
 
-A new SDK version is supported once its journey is captured (`examples/sentry-mobile/scripts/run.sh
---full` with `collector/tools/sentrytap` between the app and the bridge), committed under
-`testdata/golden/ios-rn-<version>/journey`, given a row in `versions_test.go`, and the example's
-`verify` passes against it.
+A new SDK version is supported once its journey is captured (a React Native app on that SDK, with
+`collector/tools/sentrytap` between the app and the bridge), committed under
+`testdata/golden/ios-rn-<version>/journey`, and given a row in `versions_test.go`.
 
 ## Rules of thumb
 

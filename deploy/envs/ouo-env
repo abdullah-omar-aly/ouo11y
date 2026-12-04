@@ -214,11 +214,11 @@ function printUrls(s, lan) {
   const p = lib.portsOf(s.block);
   console.log(`env ${s.env} (${s.kind}, branch ${s.branch || "-"})`);
   console.log(`  grafana   ${lib.urlOf(s.env, "grafana")}  (admin / ${lib.GRAFANA_PASSWORD})`);
-  for (const n of ["otlp", "sentry-bridge", "backend", "loki", "tempo", "mimir"]) console.log(`  ${n.padEnd(13)} ${lib.urlOf(s.env, n)}`);
+  for (const n of ["otlp", "sentry-bridge", "loki", "tempo", "mimir"]) console.log(`  ${n.padEnd(13)} ${lib.urlOf(s.env, n)}`);
   console.log(`  ${"muninn".padEnd(13)} ${lib.urlOf(s.env, "muninn")}  (replay store, ADR-0019; replay chunks go to OTLP /v1/logs)`);
   const ip = lan ? lanIP() : "localhost";
   console.log(`  devices (${lan ? "phone on the same Wi-Fi" : "simulator; --lan for a phone"}):`);
-  console.log(`    OTLP     http://${ip}:${p.otlp}   Sentry DSN host ${ip}:${p.sentry}   backend http://${ip}:${p.backend}`);
+  console.log(`    OTLP     http://${ip}:${p.otlp}   Sentry DSN host ${ip}:${p.sentry}`);
 }
 
 // --- commands -------------------------------------------------------------------------

@@ -14,4 +14,4 @@ How the Sentry JavaScript browser SDK works inside, what it sends, and how relia
 | [footprint.md](footprint.md) | How many KiB does each feature add to a tree-shaken bundle, and how big are the CDN bundles? |
 | [fixtures/](fixtures/index.md) | Which raw captured envelopes can I replay or parse (errors, spans, logs, metrics, profiles, replays, client reports)? |
 
-The demo that produced the captures is [examples/sentry-web/](../../../../../examples/sentry-web/README.md).
+The demo that produced the captures is examples/sentry-web/ (removed 2026-12-04; in git history before the examples clean-up).

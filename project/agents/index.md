@@ -6,21 +6,21 @@ One folder per agent or team. Each folder has `index.md`, `tracker.md` and `summ
 |---|---|---|
 | [orchestrator](orchestrator/) | phase planning, hand-offs, PRs, this index | all |
 | [platform-infra](platform-infra/) | `deploy/` (compose, collector, Grafana provisioning) | 1 |
-| [backend-demo](backend-demo/) | `examples/backend` (Go API with OTel) | 1 |
+| [backend-demo](backend-demo/) | `examples/backend` (Go API with OTel; removed 2026-12-04, GC10) | 1, retired |
 | [sdk-browser](sdk-browser/) | `sdk/browser` | 2 |
-| [web-demo](web-demo/) | `examples/ouo-web` | 2 |
+| [web-demo](web-demo/) | `examples/ouo-web` (removed 2026-12-04, GC10) | 2, retired |
 | [rum-api](rum-api/) | `services/rum-api` (removed 2026-12-04, #208) | 3, retired |
 | [grafana-plugin](grafana-plugin/) | `plugins/ouo11y-rum-app` (removed 2026-12-04, #208) | 4, retired |
 | [sdk-react-native](sdk-react-native/) | `sdk/react-native`, `examples/ouo-mobile` | 5 |
 | [qa](qa/) | end-to-end verification, `project/reports/` (its e2e scenario was removed 2026-12-04, #208) | 6, retired |
 | [ios-replay](ios-replay/) | `sdk/ios`, Expo module in `sdk/react-native` (`ios/`, `android/`, `src/replay.ts`), replay in `examples/ouo-mobile` | 7 |
-| [fast-tracked](fast-tracked/) | `examples/quickstarts` standalone apps (its `examples/fast-tracked` guides were removed 2026-12-04, checklist GC6) | docs |
+| [fast-tracked](fast-tracked/) | `examples/quickstarts` standalone apps (its `examples/fast-tracked` guides were removed 2026-12-04, checklist GC6); `examples/quickstarts` removed 2026-12-04, GC10 | docs, retired |
 | [collector](collector/) | `collector/` custom distribution (ocb), rate limit processor (the replay receiver and exporter were removed 2026-12-04, #208), `deploy/compose/collector/` config and htpasswd | 8a |
 | [helm](helm/) | `deploy/helm` Kubernetes chart and kind verification | 8a |
 | [release](release/) | versioning, changelogs, package publishing workflows, upgrade procedure (`.github/`, `CHANGELOG.md`, package manifests) | 8a |
 | [rum-api-retirement](rum-api-retirement/) | debug files and erasure out of rum-api: Muninn sections 13 and 14, `libs/ouo-go` `symbolicate` / `erase` / `ouo-erase`, the `sdk/sourcemaps` upload (ADR-0026) | post-MVP |
-| [sentry-demo](sentry-demo/) | `examples/sentry-mobile` (Expo iOS app with `@sentry/react-native`, `ouo.rum.mode` rollout switch to `@ouo11y/react-native`, journey driver, envelope capture for the Sentry bridge); since batch 2 also the three examples' journeys, `verify` scripts and `examples/tools` (trace-continuity checks) | ADR-0008 |
-| [benchmark](benchmark/) | device-cost benchmark ouo vs Sentry (B3): `examples/sentry-mobile/scripts/perf/`, `.github/workflows/benchmark.yml`, `project/reports/benchmarks/`, `docs/benchmarks.md`; iPhone run N22 | B3 |
+| [sentry-demo](sentry-demo/) | `examples/sentry-mobile` (Expo iOS app with `@sentry/react-native`, `ouo.rum.mode` rollout switch to `@ouo11y/react-native`, journey driver, envelope capture for the Sentry bridge); since batch 2 also the three examples' journeys, `verify` scripts and `examples/tools` (trace-continuity checks) (all removed 2026-12-04, GC10) | ADR-0008, retired |
+| [benchmark](benchmark/) | device-cost benchmark ouo vs Sentry (B3): `examples/sentry-mobile/scripts/perf/`, `.github/workflows/benchmark.yml`, `project/reports/benchmarks/`, `docs/benchmarks.md`; iPhone run N22 (harness and workflow removed 2026-12-04, GC10) | B3, retired |
 | [mobile-sdk-research](mobile-sdk-research/) | `project/kb-archive/mobile-sdk-research/` research on Sentry, PostHog, Luciq and the field (RUM, replay techniques, wire size, footprint methods, OTel, feature matrix) for phases 10 and 13 | research |
 | [mobile-sdk](mobile-sdk/) | the ouo mobile SDK roadmap W1–W10 ([roadmap](../kb-archive/mobile-sdk-research/roadmap.md)): its ADRs (0014, 0015, 0016), the spec `docs/specs/mobile-sdk.md` and its conformance suite `tests/e2e/mobile/`, the sessions that build it, and the package code they write (`sdk/ios`, the Expo module and JS of `sdk/react-native`, the rum-api and plugin pieces a package needs) | W1–W10 |
 | [web-sdk-research](web-sdk-research/) | `project/kb-archive/web-sdk-research/` research on Sentry, Datadog, PostHog, Faro and the OTel-shaped vendors, the replay specialists and the field on the web (RUM, replay, bundle and wire cost measured on one page, OTel, 25-vendor matrix), ouo's web stack today, and the web roadmap (WB1–WB10) | research |

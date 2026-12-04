@@ -3,7 +3,7 @@
 - SDK: `@sentry/react` and `@sentry/browser` **11.11.0** (2026-11-05), from npm, bundled by Vite 7.2.2. Browser: Chromium 152 (the Claude desktop browser pane).
 - Server: self-hosted Sentry 26.10.0 (`getsentry/self-hosted`), project `step6-browser` (id 4).
 - Captured 2026-11-10 with `sentrytap` ([collector/tools/sentrytap/main.go](../../../../../collector/tools/sentrytap/main.go)) in forward mode on `127.0.0.1:4520` → `localhost:9000`, and in sink mode on `:4522` (answering 429) behind a small CORS shim on `:4523`.
-- Demo: [examples/sentry-web/](../../../../../examples/sentry-web/README.md). Every scenario is a button and `window.demo.<name>()`.
+- Demo: examples/sentry-web/ (removed 2026-12-04; in git history before the examples clean-up). Every scenario is a button and `window.demo.<name>()`.
 - Every statement here is **observed** unless marked (code). Code references use `B` = `https://github.com/getsentry/sentry-javascript/blob/11.11.0`.
 - Fixtures: [fixtures/](fixtures/index.md). DSN public key replaced by 32 zeros, time zone replaced by `Etc/Redacted` (same byte length, so item `length` headers stay valid). Event, trace, replay and profiler ids are kept on purpose so the wire-storage and read-api agents can find the same data in Sentry.
 - The normative envelope and item-type spec, verified against Relay 26.10.0, is [../wire-format/](../wire-format/index.md); this file does not re-specify it. It records what the **browser SDK** actually emits, and section 6 lists fields the browser sends that the wire-format files do not mention. Reading the data back is in [../read-apis/](../read-apis/index.md).

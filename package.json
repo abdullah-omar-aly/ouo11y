@@ -5,7 +5,6 @@
   "type": "module",
   "workspaces": [
     "sdk/*",
-    "examples/ouo-web",
     "libs/ouo-kit"
   ],
   "engines": {

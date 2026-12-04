@@ -5,13 +5,13 @@ every major release of `@ouo11y/react-native` against the latest stable `@sentry
 Roadmap item B3 (`project/tracker/checklist.md` section 4). The rules in section 1 were written
 before the first run (2026-10-23) and change only through a dated entry in section 7.
 
-- Harness: [`examples/sentry-mobile/scripts/perf/`](../examples/sentry-mobile/scripts/perf/)
-  (the PR #25 harness, extended).
+- Harness: `examples/sentry-mobile/scripts/perf/` (the PR #25 harness, extended). **Removed
+  2026-12-04** with the rest of `examples/` (and its workflow `benchmark.yml`); it is in git
+  history. The next run needs a new app and harness; the rules below still apply.
 - Results: one folder per run under
   [`project/reports/benchmarks/`](../project/reports/benchmarks/index.md), each with the raw
   JSON, the SDK configs used and a self-contained HTML report, plus a trend page across runs.
 - Method notes and quirks: [`project/kb-archive/sdk-overhead-ios.md`](../project/kb-archive/sdk-overhead-ios.md).
-- Workflow: [`.github/workflows/benchmark.yml`](../.github/workflows/benchmark.yml).
 
 ## 1. Fairness rules
 

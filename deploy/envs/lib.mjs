@@ -12,7 +12,6 @@ export const ROUTES = [
   { name: "otlp", service: "otel-collector", port: 4318 },
   { name: "sentry-bridge", service: "otel-collector", port: 4320 }, // the ouosentry receiver
   { name: "collector", service: "otel-collector", port: 13133 },
-  { name: "backend", service: "backend", port: 8081 },
   { name: "loki", service: "loki", port: 3100 },
   { name: "tempo", service: "tempo", port: 3200 },
   { name: "mimir", service: "mimir", port: 9009 },
@@ -22,11 +21,11 @@ export const ROUTES = [
 
 // Host ports published on every interface, for SDKs on a simulator or a phone (which
 // cannot use the proxy: a physical device does not resolve *.localhost). Offset 1 was the
-// removed replay receiver (4319); it stays free so existing envs keep their ports.
+// removed replay receiver (4319) and offset 3 the removed demo backend; they stay free so
+// existing envs keep their ports.
 export const INGEST = [
   { name: "otlp", service: "otel-collector", port: 4318, offset: 0 },
   { name: "sentry", service: "otel-collector", port: 4320, offset: 2 },
-  { name: "backend", service: "backend", port: 8081, offset: 3 },
 ];
 
 // Hosts outside any env, served by the proxy's file provider (deploy/envs/proxy/dynamic.yaml):
@@ -132,10 +131,9 @@ export function urlOf(env, name) {
 }
 
 // Port block per env. main keeps the well-known ingest ports (4318-4320) so SDK defaults
-// work; its backend is 8082 because 8081 is Metro's default (the Expo dev server).
 // Every other env gets block n >= 1: 20000 + 10n + offset (sbx is always block 1).
 export function portsOf(block) {
-  if (block === 0) return { otlp: 4318, sentry: 4320, backend: 8082 };
+  if (block === 0) return { otlp: 4318, sentry: 4320 };
   const base = 20000 + 10 * block;
   return Object.fromEntries(INGEST.map((p) => [p.name, base + p.offset]));
 }
@@ -226,7 +224,7 @@ export function renderOverlay(s) {
   ];
   const services = {};
   const add = (svc, lines) => (services[svc] ??= []).push(...lines);
-  for (const svc of ["grafana", "loki", "tempo", "mimir", "otel-collector", "backend", "muninn", "minio", "muninn-init"]) {
+  for (const svc of ["grafana", "loki", "tempo", "mimir", "otel-collector", "muninn", "minio", "muninn-init"]) {
     add(svc, ["    labels:", ...labels.map((l) => `      - ${q(l)}`)]);
   }
   const bySvc = {};
@@ -250,9 +248,9 @@ export function renderOverlay(s) {
     add(svc, tl.map((l) => `      - ${q(l)}`));
   }
   for (const svc of UNPUBLISHED) add(svc, ["    ports: !reset []"]);
-  for (const svc of ["otel-collector", "backend"]) {
-    const pub = INGEST.filter((p) => p.service === svc).map((p) => `      - ${q(`${ports[p.name]}:${p.port}`)}`);
-    add(svc, ["    ports: !override", ...pub]);
+  {
+    const pub = INGEST.map((p) => `      - ${q(`${ports[p.name]}:${p.port}`)}`);
+    add("otel-collector", ["    ports: !override", ...pub]);
   }
   add("grafana", [
     "    environment:",

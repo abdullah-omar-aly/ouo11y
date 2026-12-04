@@ -11,7 +11,7 @@ internet ──443──> caddy ──> grafana:3000              https://OUO_DO
                                   │ ouo.project.id stamped, rate limited
                                   ├──OTLP──> tempo / loki / mimir
                                   └──replay chunks (scope ouo.replay) + Bearer <Muninn ingest token>──> muninn:3400 (internal) ──> minio
-loopback only: 3000 3100 3200 9009 3400 9000 9001 4317 4318 4320 13133 8081 (operator, scripts)
+loopback only: 3000 3100 3200 9009 3400 9000 9001 4317 4318 4320 13133 (operator, scripts)
 ```
 
 The collector is the only thing an SDK talks to. Muninn and MinIO have no hostname and no
@@ -54,8 +54,8 @@ The script
    (`pt_` + `openssl rand -hex 16`), Muninn ingest, read and admin tokens (`mit_`, `mrt_`,
    `mat_` + 32 hex), MinIO root password, Muninn's S3 secret and Grafana admin password, and `/opt/ouo/deploy/compose/projects.htpasswd`
    with the project's `{SHA}` line; existing values are kept on re-runs,
-4. builds the ouo collector distribution (`collector/Dockerfile`, ocb; the slow step), Muninn
-   and the demo backend, or with `--images` pulls the released images and builds only the demo backend,
+4. builds the ouo collector distribution (`collector/Dockerfile`, ocb; the slow step), and
+   Muninn, or with `--images` pulls the released images,
 5. starts `compose.yaml` [+ `compose.images.yaml`] + `compose.tls.yaml`, installs, enables and starts
    `ouo.service` with the same compose files,
 6. waits for readiness and prints the Grafana login, the **public** project credential with
@@ -81,7 +81,7 @@ sudo /opt/ouo/deploy/vm/install.sh --images --domain ouo.example.com --email you
 
 Runs `ghcr.io/ouo11y/{collector,muninn}` at the version `compose.images.yaml` pins
 for the checked-out ref (`--image-version <v>` pins one in `.env`, `--registry` changes the
-prefix), so no Go or ocb build happens; only the demo backend is built. The mode is
+prefix), so no Go or ocb build happens. The mode is
 remembered in `.env` (`OUO_INSTALL_MODE`); `--build` switches back.
 
 - The images are public: no `docker login`. The installer and `ouo.service` pull as root,
@@ -151,7 +151,7 @@ Everything is driven by `/opt/ouo/deploy/compose/.env` and `/opt/ouo/deploy/comp
 | `OUO_MUNINN_ADMIN_TOKEN` | installer, random | **secret**; Muninn's erasure and audit routes (`ouo-erase`, `libs/ouo-go`); operators only |
 | `OUO_MINIO_ROOT_PASSWORD`, `OUO_MUNINN_S3_SECRET_KEY` | installer, random | **secret**; MinIO root password and the key of Muninn's bucket-scoped MinIO user |
 | `OUO_RETENTION_LOGS`, `_TRACES`, `_METRICS`, `_REPLAYS` | `--retention logs=720h,...` (defaults 720h, 336h, 2160h, 720h) | retention per signal: Loki, Tempo, Mimir, Muninn replays ([data lifecycle](../../docs/operations/data-lifecycle.md)) |
-| `OUO_BACKEND_OTLP_HEADERS` | installer, from the project credential | `Authorization=Basic%20<base64>`: what the demo backend and Muninn use for their own OTLP |
+| `OUO_BACKEND_OTLP_HEADERS` | installer, from the project credential | `Authorization=Basic%20<base64>`: what Muninn uses for its own OTLP |
 | `OUO_GRAFANA_ADMIN_PASSWORD` | installer, random | Grafana `admin` password |
 | `OUO_INSTALL_MODE` | `--images` / `--build` (default `build`) | which compose files the installer and `ouo.service` use |
 | `OUO_ALLOWED_ORIGINS` | `--allowed-origins` | browser origins allowed by the collector's CORS |

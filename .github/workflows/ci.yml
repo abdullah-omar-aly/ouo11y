@@ -39,9 +39,7 @@ jobs:
       helm: ${{ steps.paths.outputs.helm }}
       quickstart: ${{ steps.paths.outputs.quickstart }}
       images: ${{ steps.paths.outputs.images }}
-      ex-web: ${{ steps.paths.outputs.ex-web }}
-      ex-ouo-mobile: ${{ steps.paths.outputs.ex-ouo-mobile }}
-      ex-sentry-mobile: ${{ steps.paths.outputs.ex-sentry-mobile }}
+      browser-e2e: ${{ steps.paths.outputs.browser-e2e }}
     steps:
       - name: Match changed files against each job's paths
         id: paths
@@ -59,20 +57,14 @@ jobs:
           fi
           match() { [ "$all" = true ] || printf '%s\n' "$files" | grep -Eq "$1"; }
           flag() { if match "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"; }
-          flag go        '^(services/muninn|examples/backend|libs/ouo-go)/'
+          flag go        '^(services/muninn|libs/ouo-go)/'
           flag collector '^(collector|deploy/compose/collector)/'
-          flag node      '^(sdk|libs/ouo-kit|examples/ouo-web|deploy/envs)/|^package(-lock)?\.json$'
+          flag node      '^(sdk|libs/ouo-kit|deploy/envs)/|^package(-lock)?\.json$'
           flag swift     '^sdk/ios/'
-          # The Kotlin, the scripts and manifests that vendor and build it into the example app.
-          flag android   '^(sdk/android|sdk/react-native/(android|scripts)|examples/ouo-mobile/(modules|plugins))/|^(sdk/react-native/package\.json|examples/ouo-mobile/(package(-lock)?\.json|app\.config\.ts)|package-lock\.json)$'
+          flag android   '^sdk/android/'
           flag helm      '^deploy/helm/'
-          flag quickstart '^deploy/(compose/|scripts/gen-quickstart\.sh$)|^examples/quickstarts/'
-          # Example smoke tests (job `examples`): the example, the shared backend and checks, the
-          # SDK or receiver it exercises, and the stack they run on.
-          shared='examples/(backend|tools)/|^deploy/compose/'
-          flag ex-web           "^(examples/ouo-web|sdk/browser)/|^$shared"
-          flag ex-ouo-mobile    "^(examples/ouo-mobile|sdk/react-native|services/muninn|collector)/|^docs/specs/mobile-sdk\.md$|^$shared"
-          flag ex-sentry-mobile "^(examples/sentry-mobile|collector)/|^$shared"
+          flag quickstart '^deploy/(compose/|scripts/gen-quickstart\.sh$)'
+          flag browser-e2e '^sdk/browser/|^package-lock\.json$'
           images=""
           match '^services/muninn/'                                         && images="$images\"muninn\","
           match '^collector/'                                               && images="$images\"collector\","
@@ -125,8 +117,6 @@ jobs:
       - name: docker compose config
         working-directory: deploy/compose
         run: docker compose -f quickstart.yaml config --quiet
-      - name: Files embedded in the quickstart guides match their source
-        run: node examples/quickstarts/check-embeds.mjs
 
   go:
     name: go (${{ matrix.module }})
@@ -137,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [services/muninn, examples/backend, libs/ouo-go]
+        module: [services/muninn, libs/ouo-go]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -290,25 +280,19 @@ jobs:
           npm pack --dry-run -w sdk/react-native
           npm pack --dry-run -w libs/ouo-kit
 
-  # One stack (deploy/compose, built from this checkout) and each example's
-  # scripted journey + verify, path-filtered (checklist N23 / N24). The mobile apps need an iOS
-  # Simulator, which Linux runners do not have: their legs drive the same wire traffic from Linux,
-  # ouo-mobile with the @ouo11y/react-native bundle in Node (sdk/react-native/playground), and
-  # sentry-mobile with scripts/ci-journey.py (Sentry's headers and envelopes through the real
-  # bridge). The iOS runs are scripts/run.sh on a Mac. The web leg runs the browser SDK's Playwright
-# suite and the ouo-web journey in Chromium, Firefox and WebKit. About 12 minutes when everything runs.
-  examples:
-    name: examples (journey + verify)
+  # The browser SDK's Playwright suite against its collector stub, in Chromium, Firefox and
+  # WebKit (checklist N25), inside the Playwright image (same version as the npm package, pinned
+  # by digest), which ships the three browsers and their system libraries: `playwright install
+  # --with-deps` pulls ~120 MB from the Ubuntu mirror, which once stalled the job for 18 minutes.
+  browser-e2e:
+    name: browser e2e (Playwright)
     needs: changes
-    if: needs.changes.outputs.ex-web == 'true' || needs.changes.outputs.ex-ouo-mobile == 'true' || needs.changes.outputs.ex-sentry-mobile == 'true'
+    if: needs.changes.outputs.browser-e2e == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     env:
-      WEB: ${{ needs.changes.outputs.ex-web }}
       # mcr.microsoft.com/playwright v1.64.1-noble: must match the `playwright` / `@playwright/test` npm version.
       PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea
-      OUO_MOBILE: ${{ needs.changes.outputs.ex-ouo-mobile }}
-      SENTRY_MOBILE: ${{ needs.changes.outputs.ex-sentry-mobile }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -317,62 +301,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: tracecheck unit tests
-        run: python3 -I -m unittest discover -s examples/tools
-      - name: Free disk space for the image builds
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-      - name: npm ci and SDK builds
+      - name: npm ci and the SDK build
         run: |
           npm ci
-          if [ "$WEB" = true ]; then npm run -w sdk/browser build; fi
-          # examples/sentry-mobile depends on @ouo11y/react-native too (file:../../sdk/react-native).
-          if [ "$OUO_MOBILE" = true ] || [ "$SENTRY_MOBILE" = true ]; then npm run -w sdk/react-native build; fi
-      - name: Stack URLs (compose's default ports)
-        run: .github/scripts/stack-env.sh | tee -a "$GITHUB_ENV"
-      - name: Start the stack (built from this checkout)
-        run: |
-          cp deploy/compose/.env.example deploy/compose/.env
-          docker compose -f deploy/compose/compose.yaml up -d --build
-          OUO_READY_TIMEOUT=240 deploy/scripts/wait-ready.sh
-      # Cross-browser matrix (checklist N25) in this one job, no extra runners: the SDK's Playwright
-      # suite against its collector stub, then the ouo-web journey + verify against the stack, in
-      # Chromium, Firefox and WebKit one after the other. Both run in the Playwright image (same
-      # version as the npm package, pinned by digest), which ships the three browsers and their
-      # system libraries: `playwright install --with-deps` pulls ~120 MB from the Ubuntu mirror,
-      # which stalled for 18 minutes and timed the job out. Host network: the stack is on localhost.
+          npm run -w sdk/browser build
       - name: "@ouo11y/browser end to end (Playwright: Chromium, Firefox, WebKit)"
-        if: env.WEB == 'true'
         timeout-minutes: 10
         run: |
           docker pull -q "$PLAYWRIGHT_IMAGE"
           docker run --rm --ipc=host --network host -e CI=true -v "$PWD:$PWD" -w "$PWD/sdk/browser" "$PLAYWRIGHT_IMAGE" \
             npx playwright test -c e2e/playwright.config.ts
-      - name: ouo-web (journey + verify in Chromium, Firefox and WebKit)
-        if: env.WEB == 'true'
-        timeout-minutes: 12
-        run: examples/ouo-web/scripts/run.sh --browsers chromium,firefox,webkit --playwright-image "$PLAYWRIGHT_IMAGE"
-      - name: sentry-mobile (typecheck; Sentry wire traffic through the bridge + verify)
-        if: env.SENTRY_MOBILE == 'true'
-        run: |
-          (cd examples/sentry-mobile && npm ci && npx tsc --noEmit)
-          python3 -I examples/sentry-mobile/scripts/ci-journey.py --bridge "$OUO_SENTRY_URL" --backend "$OUO_BACKEND_URL" --out "$RUNNER_TEMP/sentry.json"
-          python3 -I examples/sentry-mobile/scripts/verify.py --journey "$RUNNER_TEMP/sentry.json"
-      - name: ouo-mobile (typecheck; @ouo11y/react-native in Node + verify)
-        if: env.OUO_MOBILE == 'true'
-        run: |
-          (cd examples/ouo-mobile && npm ci && npx tsc --noEmit)
-          start=$(( $(date +%s) - 1 ))
-          for scenario in healthy errored; do
-            (cd sdk/react-native && SCENARIO=$scenario OUO_OTLP="$OUO_OTLP_URL" OUO_BACKEND="$OUO_BACKEND_URL" OUO_STORAGE_FILE="$RUNNER_TEMP/rn-$scenario.json" \
-              node --require ./playground/preload.cjs playground/scenario.cjs)
-          done
-          end=$(( $(date +%s) + 2 ))
-          printf '{"start": %d, "end": %d, "backend": "%s"}\n' "$start" "$end" "$OUO_BACKEND_URL" > "$RUNNER_TEMP/rn.json"
-          python3 -I examples/ouo-mobile/scripts/verify.py --journey "$RUNNER_TEMP/rn.json"
-      - name: Stack logs on failure
-        if: failure()
-        run: |
-          docker compose -f deploy/compose/compose.yaml logs --no-color --tail 200
 
   swift:
     name: swift (OuoReplayCore)
@@ -397,11 +335,10 @@ jobs:
         run: xcodebuild -quiet -scheme ouo11y-ios-Package -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/xcode build
 
   # Android (roadmap W9): the replay-core and signals-core unit tests on the JVM, the Android libraries and the
-  # instrumented tests compiled, and the React Native Expo module compiled inside the example app's
-  # Gradle build. ubuntu-latest ships the Android SDK (ANDROID_HOME) and JDK 17 as the default java.
+  # instrumented tests compiled. ubuntu-latest ships the Android SDK (ANDROID_HOME) and JDK 17 as the default java.
   # The emulator runs stay local.
   android:
-    name: android (sdk/android, React Native module)
+    name: android (sdk/android)
     needs: changes
     if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
@@ -412,24 +349,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
       - run: java -version
       - name: replay-core and signals-core unit tests, the replay and signals libraries, the instrumented tests compiled
         working-directory: sdk/android
         run: ./gradlew --console=plain :replay-core:test :signals-core:test :replay:assembleRelease :signals:assembleRelease :replay:compileDebugAndroidTestKotlin
-      - name: the Expo module compiled inside examples/ouo-mobile (prebuild, no APK)
-        env:
-          CI: "1"
-        run: |
-          npm ci
-          npm run -w sdk/react-native build
-          cd examples/ouo-mobile
-          npm ci
-          ./node_modules/.bin/expo prebuild --platform android --no-install
-          cd android
-          ./gradlew --console=plain :ouo11y-react-native:compileReleaseKotlin :ouo-chaos:compileReleaseKotlin -PreactNativeArchitectures=arm64-v8a
 
   # Every relative link in tracked Markdown and HTML must resolve (ADR-0010). Offline:
   # external URLs are not fetched, so the job is fast and never flaky. Always runs.

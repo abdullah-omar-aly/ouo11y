@@ -114,6 +114,5 @@ proxy_set_header Authorization $ouo_authorization;
 
 ## Checking it
 
-- `examples/ouo-web/scripts/run.sh --first-party` builds the storefront with `VITE_OTLP_ENDPOINT=/otel` and serves it with `scripts/serve-first-party.mjs`, a small Node server that proxies `/otel` like the examples above. The journey and every verify check, trace continuity included, pass in Chromium, Firefox and WebKit (2026-10-24).
 - `sdk/browser/e2e/delivery.spec.ts` ("first-party route") runs the SDK with `endpoint: "/otel"` against a same-origin proxy in the three engines.
 - In the browser's network panel the SDK's requests go to your own origin, with no preflight.

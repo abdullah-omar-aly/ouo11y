@@ -1,6 +1,6 @@
 # Sentry internals
 
-How Sentry works from the SDK call to the API response, on browser, iOS, Android and React Native, researched 2026-11-10 (Step 6). Sentry is the main focus because ouo rides on top of it: (a) Sentry SDK to Sentry, with Muninn reading back through the API; (b) Sentry SDK to our collector, which fans out to Sentry and to us; (c) our own SDK. Captures come from the demos [examples/sentry-web](../../../../examples/sentry-web/README.md) and [examples/sentry-mobile](../../../../examples/sentry-mobile/README.md), sent through `collector/tools/sentrytap` to a local self-hosted Sentry 26.10.0. Start with the explainer.
+How Sentry works from the SDK call to the API response, on browser, iOS, Android and React Native, researched 2026-11-10 (Step 6). Sentry is the main focus because ouo rides on top of it: (a) Sentry SDK to Sentry, with Muninn reading back through the API; (b) Sentry SDK to our collector, which fans out to Sentry and to us; (c) our own SDK. Captures come from the demos examples/sentry-web (removed 2026-12-04; in git history before the examples clean-up) and examples/sentry-mobile (removed 2026-12-04; in git history before the examples clean-up), sent through `collector/tools/sentrytap` to a local self-hosted Sentry 26.10.0. Start with the explainer.
 
 Versions: `@sentry/browser` and `@sentry/react` 11.11.0, sentry-cocoa 9.33.0, sentry-java 8.63.0, `@sentry/react-native` 8.34.0, self-hosted Sentry, Relay and Snuba 26.10.0.
 

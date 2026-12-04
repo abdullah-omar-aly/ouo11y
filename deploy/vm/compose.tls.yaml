@@ -23,7 +23,7 @@
 #   OUO_DOMAIN, OUO_OTEL_DOMAIN, OUO_TLS, OUO_MUNINN_INGEST_TOKEN, OUO_MUNINN_READ_TOKEN,
 #   OUO_MUNINN_ADMIN_TOKEN, OUO_MINIO_ROOT_PASSWORD, OUO_MUNINN_S3_SECRET_KEY,
 #   OUO_GRAFANA_ADMIN_PASSWORD, OUO_BACKEND_OTLP_HEADERS (Basic credential of the
-#   generated project, for the demo backend's and Muninn's own telemetry)
+#   generated project, for Muninn's own telemetry)
 
 services:
   caddy:
@@ -92,11 +92,6 @@ services:
     restart: unless-stopped
     ports: !override
       - "127.0.0.1:${OUO_MIMIR_PORT:-9009}:9009"
-
-  backend:
-    restart: unless-stopped
-    ports: !override
-      - "127.0.0.1:${OUO_BACKEND_PORT:-8081}:8081"
 
 volumes:
   caddy-data:

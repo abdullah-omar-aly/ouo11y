@@ -52,7 +52,7 @@ gitignored), then edit the pins. The `ghcr.io/ouo11y/*` images are public, so th
 ```bash
 git fetch --tags && git checkout <release commit>
 docker compose -f deploy/compose/compose.yaml pull     # Grafana, Loki, Tempo, Mimir, MinIO
-docker compose -f deploy/compose/compose.yaml build    # collector, Muninn, demo backend
+docker compose -f deploy/compose/compose.yaml build    # collector, Muninn
 docker compose -f deploy/compose/compose.yaml up -d    # recreates only changed containers
 deploy/scripts/wait-ready.sh && deploy/scripts/smoke.sh
 ```

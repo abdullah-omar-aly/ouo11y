@@ -16,9 +16,8 @@
 #      mrt_ / mat_), random MinIO and Grafana admin passwords, and deploy/compose/projects.htpasswd with the
 #      project's `{SHA}` line (ADR-0007: the collector authenticates SDKs with HTTP Basic);
 #      existing values are never overwritten
-#   4. builds the ouo collector distribution (ocb, from collector/), Muninn and the demo
-#      backend; with --images it pulls the released ghcr.io/ouo11y/{collector,muninn} images
-#      instead and builds only the demo backend
+#   4. builds the ouo collector distribution (ocb, from collector/) and Muninn; with --images
+#      it pulls the released ghcr.io/ouo11y/{collector,muninn} images instead
 #   5. starts the stack with the TLS override, installs and enables the systemd unit
 #   6. waits for readiness and prints the URLs, the Grafana login and the PUBLIC project credential
 #
@@ -246,7 +245,7 @@ fi
 PROJECT_ID="$(get_env OUO_PROJECT_ID)"
 PT="$(get_env OUO_PROJECT_TOKEN)"
 BASIC="$(basic_b64 "$PROJECT_ID" "$PT")"
-# The demo backend and Muninn send their own telemetry through the collector with this
+# Muninn sends its own telemetry through the collector with this
 # project's credential (`%20` is the OTLP env-var encoding of the space).
 set_env OUO_BACKEND_OTLP_HEADERS "Authorization=Basic%20$BASIC"
 echo "tls: $(get_env OUO_TLS)   grafana: https://$DOMAIN   collector: https://$OTEL_DOMAIN   project: $PROJECT_ID"
@@ -293,11 +292,9 @@ No route to ghcr.io (offline VM): docker save the images on a machine that has t
     fi
   done
   rm -f "$DIR/.pull.err"
-  log "building the demo backend (the only service not released as an image)"
-  "${COMPOSE[@]}" build --quiet backend
 fi
 if [[ "$MODE" != "images" ]]; then
-  log "building the ouo collector distribution (ocb), Muninn and the demo backend"
+  log "building the ouo collector distribution (ocb) and Muninn"
   "${COMPOSE[@]}" build --quiet
 fi
 

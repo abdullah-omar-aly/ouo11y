@@ -33,6 +33,10 @@ Goal: nothing in the tree, CI or releases that the beta stack does not use. Deci
 - [x] GC7 `docs/` after GC1: `docs/MVP.md` goes with GC1; `docs/operations/{existing-lgtm,upgrade,data-lifecycle}.md` keep a removal banner over a rum-api body: rewrite each for the Muninn stack or cut it to what is true; `docs/index.md`, `docs/compatibility.md` and `docs/specs/{sentry-bridge,mobile-vitals}.md` rows that name rum-api endpoints. Done 2026-12-04: the three operations pages rewritten for Muninn, `ouo-erase` and `ouo-go`; the rum-api sections of `sentry-bridge.md` (status, section 10 wiring, section 11, verification) and `mobile-vitals.md` (sections 4, 7, 8) replaced; re-verification on the current stack is N119.
 - [x] GC8 Archive `project/tracker/mvp.md` and `project/tracker/roadmap.md` (phases 8 to 14 are replaced by this list) under `project/tracker/archive/` (approved 2026-12-04, in GC5's commit); mark retired agents (rum-api, grafana-plugin, web-demo, qa, collector's replay receiver) in `project/agents/index.md`, folders kept as history. Done 2026-12-04: rum-api, grafana-plugin and qa marked retired, the collector row updated; web-demo stays (it owns `examples/ouo-web`, still a demo app).
 - [ ] GC9 `project/kb-archive/` entries whose subject is deleted code (rum-api config, the plugin, the video player, the ingest gateway, the e2e scenario, the upgrade rehearsal, Loki / Tempo session queries of rum-api): delete them with a line in its index; `docs/adr-archive/` stays whole (it is the record, and AGENTS.md links into it).
+- [ ] GC10 Delete all of `examples/` (backend, kit-player, ouo-ios, ouo-mobile, ouo-web, quickstarts, sentry-mobile, sentry-web, tools), the demo backend in compose / VM / ouo-env, CI job `examples` (the browser SDK's Playwright suite moves to job `browser-e2e`), the Expo-module step of job `android`, workflow `benchmark.yml`. Founder 2026-12-04: "All old examples can go we will write our own from scratch". Closes N91 and N100. PR `chore(examples)!: delete the old examples`.
+- [ ] GC11 Sentry bridge: `replay_wire` defaults to `muninn`, `legacy` removed (its `ouoreplay` exporter went with GC1).
+- [ ] GC12 Env Grafanas still list the MVP plugin `ouo11y-rum-app` (kept `grafana-data` volume from before GC1): `ouo-env up` removes it.
+- [ ] GC13 CI coverage lost with GC10, to bring back with the new examples or the local-test redesign: the React Native Kotlin module (`sdk/react-native/android`) compiled in a host app's Gradle build (job `android` now covers only `sdk/android`), the bridge and React Native SDK against a live stack, the web journey in three browsers, the device-cost benchmark.
 
 ## 2. Kit (`@ouo11y/kit`)
 
@@ -46,7 +50,7 @@ Goal: nothing in the tree, CI or releases that the beta stack does not use. Deci
 
 - [ ] N98 Full demo: the OpenTelemetry Demo running on the ouo stack (collector, Muninn, Loki / Tempo / Mimir) with `@ouo11y/browser` in its frontend, plus the mobile apps (React Native, and native iOS / Android once released), traces joined from device to backend, replays playing through a demo plugin built on N97.
 - [ ] N99 Where the hosted demo runs and who can reach it. **[founder]** (was B8's open question)
-- [ ] N100 Keep `examples/{ouo-web,ouo-mobile,ouo-ios,sentry-mobile,backend}` and their CI journey + `verify` (Loki, Tempo, Muninn checks after GC1) green; drop any example the full demo makes redundant.
+- [x] N100 [closed by GC10: examples removed] Keep `examples/{ouo-web,ouo-mobile,ouo-ios,sentry-mobile,backend}` and their CI journey + `verify` (Loki, Tempo, Muninn checks after GC1) green; drop any example the full demo makes redundant.
 
 ## 4. SDK releases
 
@@ -100,7 +104,7 @@ Every SDK follows the client SDK spec and the golden rule (the app never pays fo
 - [ ] N112 Website: product site with the docs, linked from the README; where it is built and hosted. **[founder]** domain and host.
 - [ ] N113 User docs for the beta stack, one path from an empty machine to a replay in a plugin: install (compose, Helm, VM), each SDK, the Sentry bridge, debug files, erasure (`ouo-erase`), building your own plugin on `ouo-go` + kit. Starts from GC7's rewrite.
 - [ ] N116 Quickstart series (stack, web, React Native, your own plugin): PR [#207](https://github.com/ouo11y/ouo11y/pull/207), rebase on GC1; replaces GC6's guides. `tiny-shop-otel` stays (no ouo SDK; check it after GC1).
-- [ ] N91 `examples/ouo-web` builds only inside the workspace (`@types/node` hoisted): add it to its devDependencies.
+- [x] N91 [closed by GC10: examples removed] `examples/ouo-web` builds only inside the workspace (`@types/node` hoisted): add it to its devDependencies.
 - [ ] N114 Public repo hygiene: the repo is public since 2026-11-15; some PR descriptions and old refs still carry material that should not be public. List and edit or close them. **[founder]**
 - [ ] N115 Replay explainers in open PRs [#178](https://github.com/ouo11y/ouo11y/pull/178) and [#179](https://github.com/ouo11y/ouo11y/pull/179): website material or close. **[founder]**
 
