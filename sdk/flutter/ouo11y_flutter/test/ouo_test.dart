@@ -1,0 +1,208 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ouo11y_flutter/ouo11y_flutter.dart';
+import 'package:ouo11y_flutter/src/attributes.dart';
+import 'package:ouo11y_flutter/src/session/ids.dart';
+import 'package:ouo11y_flutter/src/telemetry/resource.dart';
+import 'package:ouo11y_flutter/src/version.dart';
+
+import 'support/fake_collector.dart';
+
+/// UUID v4 without dashes: 32 lowercase hex, version 4, RFC 4122 variant.
+final _sessionId = RegExp(r'^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$');
+
+Future<void> _quiet() =>
+    Future<void>.delayed(const Duration(milliseconds: 200));
+
+void main() {
+  late FakeCollector collector;
+
+  setUp(() async {
+    collector = FakeCollector();
+    await collector.start();
+  });
+  tearDown(() async {
+    Ouo.resetForTesting();
+    await collector.stop();
+  });
+
+  void init({
+    String? endpoint,
+    String projectId = 'demo',
+    String projectToken = 'pt_dev_demo_0000000000000000',
+    String serviceName = 'flutter-test',
+  }) => Ouo.init(
+    endpoint: endpoint ?? '${collector.endpoint}/',
+    projectId: projectId,
+    projectToken: projectToken,
+    serviceName: serviceName,
+    serviceVersion: '1.2.3',
+    environment: 'test',
+  );
+
+  test('before init every call is a no-op that does not throw', () async {
+    expect(Ouo.getSessionId(), isNull);
+    Ouo.recordEvent('button.tapped', attributes: {'a': 1});
+    await _quiet();
+    expect(collector.requests, isEmpty);
+  });
+
+  test('init starts a session: session.start with the resource', () async {
+    init();
+    final id = Ouo.getSessionId();
+    expect(id, matches(_sessionId));
+
+    final [start] = await collector.waitForLogs(1);
+    expect(collector.requests.single.path, '/v1/logs');
+    expect(start.eventName, 'session.start');
+    expect(start.record['body'], {'stringValue': 'session.start'});
+    expect(start.record['severityNumber'], 9);
+    expect(start.attributes, {
+      'event.name': 'session.start',
+      'session.id': id,
+      'ouo.platform': 'mobile',
+      'service.version': '1.2.3',
+      'ouo.session.started_at': isA<int>(),
+      'ouo.session.sample_rate': 1.0,
+    });
+    // No os.name: the tests run on the host, neither iOS nor Android.
+    expect(start.resource, {
+      'service.name': 'flutter-test',
+      'service.version': '1.2.3',
+      'deployment.environment.name': 'test',
+      'ouo.platform': 'mobile',
+      'ouo.sdk.name': 'ouo11y_flutter',
+      'ouo.sdk.version': sdkVersion,
+    });
+  });
+
+  test('recordEvent sends a custom event on the same session', () async {
+    init();
+    Ouo.recordEvent(
+      'button.tapped',
+      attributes: {
+        'button': 'send',
+        'count': 2,
+        'ratio': 0.5,
+        'ok': true,
+        'nested': {'a': 1},
+        'list': [1],
+        'nan': double.nan,
+        'none': null,
+      },
+      body: 'Tap send',
+    );
+
+    final logs = await collector.waitForLogs(2);
+    final tap = logs.singleWhere((l) => l.eventName == 'button.tapped');
+    expect(tap.record['body'], {'stringValue': 'Tap send'});
+    expect(tap.attributes, {
+      'button': 'send',
+      'count': 2,
+      'ratio': 0.5,
+      'ok': true,
+      'ouo.event.custom': true,
+      'event.name': 'button.tapped',
+      'session.id': Ouo.getSessionId(),
+      'ouo.platform': 'mobile',
+      'service.version': '1.2.3',
+    });
+  });
+
+  test('reserved names are dropped; the SDK values win', () async {
+    init();
+    Ouo.recordEvent('session.fake');
+    Ouo.recordEvent('ouo.fake');
+    Ouo.recordEvent('');
+    Ouo.recordEvent(
+      'checkout',
+      attributes: {
+        'session.id': 'spoofed',
+        'ouo.event.custom': false,
+        'ouo.exception.fingerprint': 'fp',
+        'event.name': 'spoofed',
+        'service.version': '9',
+      },
+    );
+
+    await collector.waitForLogs(2);
+    await _quiet();
+    final logs = collector.logs;
+    expect(
+      logs.map((l) => l.eventName),
+      unorderedEquals(['session.start', 'checkout']),
+    );
+    final checkout = logs.singleWhere((l) => l.eventName == 'checkout');
+    expect(checkout.attributes, {
+      'ouo.exception.fingerprint': 'fp',
+      'ouo.event.custom': true,
+      'event.name': 'checkout',
+      'session.id': Ouo.getSessionId(),
+      'ouo.platform': 'mobile',
+      'service.version': '1.2.3',
+    });
+  });
+
+  test(
+    'an invalid configuration leaves the SDK off, without throwing',
+    () async {
+      final invalid = <void Function()>[
+        () => init(endpoint: ''),
+        () => init(endpoint: 'localhost:4318'),
+        () => init(endpoint: 'ftp://collector'),
+        () => init(projectId: ''),
+        () => init(projectId: 'a:b'),
+        () => init(projectToken: ' '),
+        () => init(serviceName: ''),
+      ];
+      for (final (i, call) in invalid.indexed) {
+        call();
+        expect(Ouo.getSessionId(), isNull, reason: 'config #$i');
+      }
+      await _quiet();
+      expect(collector.requests, isEmpty);
+    },
+  );
+
+  test('a second init is ignored', () async {
+    init();
+    final first = Ouo.getSessionId();
+    init(serviceName: 'other');
+
+    expect(Ouo.getSessionId(), first);
+    await collector.waitForLogs(1);
+    await _quiet();
+    expect(collector.logs, hasLength(1));
+  });
+
+  test('a collector that is down costs the app nothing', () async {
+    final port = collector.logsUrl.port;
+    await collector.stop();
+    init(endpoint: 'http://127.0.0.1:$port');
+    Ouo.recordEvent('offline.tap');
+    await _quiet();
+    expect(Ouo.getSessionId(), matches(_sessionId));
+  });
+
+  test('newSessionId is a UUID v4 in hex, unique', () {
+    final ids = {for (var i = 0; i < 1000; i++) newSessionId(Random(i))};
+    expect(ids, hasLength(1000));
+    expect(ids, everyElement(matches(_sessionId)));
+    expect(newSessionId(), matches(_sessionId));
+  });
+
+  test('isReservedName', () {
+    expect(isReservedName('session.id'), isTrue);
+    expect(isReservedName('ouo.anything'), isTrue);
+    expect(isReservedName('ouo.exception.fingerprint'), isFalse);
+    expect(isReservedName('sessions'), isFalse);
+    expect(isReservedName('button.tapped'), isFalse);
+  });
+
+  test('osName', () {
+    expect(osName('ios'), 'iOS');
+    expect(osName('android'), 'Android');
+    expect(osName('macos'), isNull);
+  });
+}
