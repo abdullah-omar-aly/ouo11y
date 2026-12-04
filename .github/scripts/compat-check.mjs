@@ -50,16 +50,27 @@ function tableAt(name) {
 }
 
 // 1. Every component's current line has a row; bounds point at existing versions.
+// A release PR that starts a new minor has no row yet (release-please cannot write one): the
+// newest earlier line's row stands for it, with a warning to add the row, instead of a failure.
 const lines = tableAt("lines");
 const needCols = { "Needs collector": "collector" };
+const warnings = [];
 for (const [component, version] of Object.entries(versions)) {
-  const row = lines.find((r) => r.Component === component && r.Line === line(version));
-  if (!row) {
-    fail(`${component} ${version}: no "${component} | ${line(version)}" row in docs/compatibility.md (add the line and what it needs)`);
+  if (lines.some((r) => r.Component === component && r.Line === line(version))) continue;
+  // Only an earlier line of the same major: a new major always needs its own row.
+  const earlier = lines
+    .filter((r) => r.Component === component && /^\d+\.\d+$/.test(r.Line))
+    .filter((r) => parse(`${r.Line}.0`)[0] === parse(version)[0] && cmp(`${r.Line}.0`, version) < 0)
+    .sort((a, b) => cmp(`${b.Line}.0`, `${a.Line}.0`))[0];
+  if (!earlier) {
+    fail(`${component} ${version}: no "${component} | ${line(version)}" row and no earlier line of the same major in docs/compatibility.md (add the line and what it needs)`);
+  } else {
+    warnings.push(`${component} ${version}: no "${component} | ${line(version)}" row in docs/compatibility.md; the ${earlier.Line} row stands for it (add the line when it needs something new)`);
   }
 }
 for (const row of lines) {
   if (!(row.Component in versions)) fail(`docs/compatibility.md: unknown component "${row.Component}"`);
+  if (!/^\d+\.\d+$/.test(row.Line)) fail(`docs/compatibility.md: ${row.Component} line "${row.Line}" is not major.minor`);
   for (const [col, dep] of Object.entries(needCols)) {
     const cell = row[col] ?? "-";
     if (cell === "-") continue;
@@ -112,6 +123,7 @@ for (const m of values.matchAll(/repository: ghcr\.io\/ouo11y\/([\w-]+)\s*\n\s*t
 console.log("component versions (manifest):");
 for (const [c, v] of Object.entries(versions)) console.log(`  ${c.padEnd(13)} ${v}`);
 console.log(`replay schema_version in code: ${JSON.stringify(Object.values(code))}`);
+for (const w of warnings) console.log(`::warning title=compatibility matrix::${w}`);
 if (problems.length) {
   console.error(`\n${problems.length} compatibility problem(s):`);
   for (const p of problems) console.error(`  - ${p}`);

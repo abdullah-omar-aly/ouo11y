@@ -5,8 +5,9 @@ patches never change a contract). The release check (`.github/workflows/release-
 every release PR) reads the two tables below with `.github/scripts/compat-check.mjs` and fails
 when:
 
-- a component's version in `.github/release-please/manifest.json` has no line here (a release PR
-  that starts a new minor must add its row, stating what it needs);
+- a component's version in `.github/release-please/manifest.json` has no line here and no earlier
+  line of the same major (a new minor without its own row is held to the newest earlier row, with
+  a warning: add its row when the line needs something new; a new major always needs its row);
 - a "needs" bound names a version newer than the current version of that component;
 - the replay `schema_version` values below differ from what the code accepts and emits;
 - a Helm chart default image tag is newer than the released image.
@@ -38,6 +39,7 @@ Policy for bumps is in [`releasing.md`](releasing.md); the upgrade order in
 | collector | 0.4 | - | - | accepts schema <= 1 | `ouo.rum.mode` on bridged data |
 | muninn | 0.1 | - | - | stores any `ouo.replay.format` opaquely (`rrweb/2`, `ouo-frames/3`, `ouo-video/1`, `ouo-wireframe/1`) | the replay store ([ADR-0019](adr/0019-collector-to-muninn.md), [spec](specs/muninn.md)); fed by a Collector running `deploy/compose/collector/config.yaml`, which needs the `file_storage` extension (ouo-collector >= 0.6.0, or any contrib Collector) |
 | muninn | 0.2 | - | - | stores any `ouo.replay.format` opaquely (`rrweb/2`, `ouo-frames/3`, `ouo-video/1`, `ouo-wireframe/1`) | adds debug files and erasure ([ADR-0026](adr/0026-debug-files-and-erasure-without-rum-api.md), [spec](specs/muninn.md)): a public, write-only upload route checked by a per-project upload token (source maps and dSYM slices, write-once), private reads, project delete and create-only audit entries behind `auth.admin_token`. Breaking: `@ouo11y/sourcemaps` uploads here, and erasure runs through `ouo-erase` (`libs/ouo-go`). Same Collector config as 0.1 |
+| kit | 0.3 | - | - | plays `rrweb/2` and `ouo-video/1`; names `ouo-frames/3` and `ouo-wireframe/1` as stored, not playable | seekable players with one control bar and marks; `rrweb/2` plays on `@rrweb/replay` as chunks arrive, so the host bundler must handle its `style.css` (breaking: `RrwebPlayer` takes `feed`, `onTime` gets offset and epoch ms); `recordedActivity`/`activityMarks` read the Sentry browser SDK's breadcrumbs and spans from an `rrweb/2` recording; `chunkCache`. Same CSP (`media-src blob:`), Muninn >= 0.1.0 manifest and React >= 18 as 0.2 |
 | kit | 0.2 | - | - | plays `rrweb/2` and `ouo-video/1`; names `ouo-frames/3` and `ouo-wireframe/1` as stored, not playable | `ouo-video/1` plays in a paused `<video>` stepped frame by frame from an object URL, so the host page's CSP must allow `media-src blob:`; plays a Muninn >= 0.1.0 manifest; React >= 18 |
 | kit | 0.1 | - | - | plays `rrweb/2`; names `ouo-frames/3`, `ouo-video/1` and `ouo-wireframe/1` as stored, not playable | `@ouo11y/kit` ([ADR-0025](adr/0025-generic-libs-clients-own-plugin-and-access.md)): the replay player for a client's own frontend; it plays a Muninn >= 0.1.0 manifest (spec 7.2) with chunks fetched by the caller; React >= 18 |
 | chart | 0.2 | >= 0.5.0 | - | - | first published chart; defaults to collector 0.5.0; roll forward only, no rollback to chart 0.1.x; Kubernetes >= 1.25 |

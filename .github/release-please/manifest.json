@@ -2,7 +2,7 @@
   "sdk/browser": "0.4.1",
   "sdk/react-native": "0.4.0",
   "sdk/ios": "0.3.0",
-  "libs/ouo-kit": "0.2.0",
+  "libs/ouo-kit": "0.3.0",
   "collector": "0.7.0",
   "services/muninn": "0.2.0",
   "deploy/helm/ouo": "0.2.0"

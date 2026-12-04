@@ -6,9 +6,10 @@
 # with GITHUB_TOKEN trigger no workflows: set RELEASE_PLEASE_TOKEN (release-please.yml) or
 # run this by hand (Actions > release-check > Run workflow, branch = the release PR branch).
 #
-#   compat  .github/scripts/compat-check.mjs: every manifest version has a line in the matrix,
-#           bounds point at existing versions, replay schema_version matches the code, chart
-#           defaults point at tagged images.
+#   compat  .github/scripts/compat-check.mjs: every manifest version has a line in the matrix
+#           (a new minor without one warns and is held to the newest earlier line of its
+#           major; a new major fails), bounds point at existing versions, replay
+#           schema_version matches the code, chart defaults point at tagged images.
 #   e2e     deploy/compose stack (collector, Muninn, MinIO, Grafana, Loki, Tempo, Mimir)
 #           built from this commit, then deploy/scripts/smoke.sh: the newest lines of the
 #           collector and Muninn together. ~10 minutes; only runs for the paths above.

@@ -125,7 +125,8 @@ Before merging the release PR:
    the PR was opened with `GITHUB_TOKEN`, no checks ran: Actions > `release-check` > Run
    workflow on the PR branch (and `ci`), or set `RELEASE_PLEASE_TOKEN` once (section 8).
 2. [ ] The changelog section reads well; **Breaking** and **Compatibility** notes are there when
-   needed, and [`compatibility.md`](compatibility.md) has the component's line.
+   needed, and [`compatibility.md`](compatibility.md) has the component's line (the check only
+   warns when a new minor has no row: add it here if the line needs something new).
 3. [ ] Rehearse the publish: Actions > `release-<x>` > Run workflow on the release PR branch,
    tag = the tag you will push (e.g. `browser-v0.3.0`). Green means it builds, the versions
    match, and (npm) `npm publish --dry-run` or (ios) `git push --dry-run` to the mirror pass.
