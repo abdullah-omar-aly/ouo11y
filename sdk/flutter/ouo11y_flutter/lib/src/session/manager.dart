@@ -4,6 +4,7 @@ import 'dart:math' show max, min;
 import '../sampling.dart';
 import 'clock.dart';
 import 'ids.dart';
+import 'store.dart';
 
 /// Why a session ended (`ouo.session.end_reason`, docs/specs/session-lifecycle.md).
 enum EndReason {
@@ -19,6 +20,14 @@ enum EndReason {
 
   /// The value sent in `ouo.session.end_reason`.
   final String wire;
+
+  /// The reason a saved [wire] value names; null for anything else.
+  static EndReason? fromWire(Object? wire) {
+    for (final reason in values) {
+      if (reason.wire == wire) return reason;
+    }
+    return null;
+  }
 }
 
 /// One session. Times are epoch milliseconds.
@@ -37,8 +46,9 @@ class SessionRecord {
   /// The sampling decision, made once when the session started (spec SMP-1).
   final bool sampled;
 
-  /// The session this one replaced (`session.previous_id`).
-  final String? previousId;
+  /// The session this one replaced (`session.previous_id`). On a cold start it is set once the
+  /// previous run's session has been read.
+  String? previousId;
 
   /// The app version the session ran on, copied onto its `session.end`.
   final String? serviceVersion;
@@ -50,7 +60,47 @@ class SessionRecord {
 
   int? endedAt;
   EndReason? endReason;
+
+  /// The saved form, with the field names of `@ouo11y/react-native` and `sdk/ios`.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'startedAt': startedAt,
+    'lastActivity': lastActivity,
+    'sampled': sampled,
+    'serviceVersion': ?serviceVersion,
+    'previousId': ?previousId,
+    'backgroundAt': ?backgroundAt,
+    'endedAt': ?endedAt,
+    'endReason': ?endReason?.wire,
+  };
+
+  /// A saved session; null when [json] is not one. [sampledById] decides for a record saved
+  /// without its sampling decision.
+  static SessionRecord? fromJson(
+    Object? json,
+    bool Function(String id) sampledById,
+  ) {
+    if (json is! Map<String, Object?>) return null;
+    final id = json['id'];
+    final startedAt = _int(json['startedAt']);
+    if (id is! String || id.isEmpty || startedAt == null) return null;
+    final saved = json['sampled'];
+    return SessionRecord(
+        id: id,
+        startedAt: startedAt,
+        sampled: saved is bool ? saved : sampledById(id),
+        previousId: _string(json['previousId']),
+        serviceVersion: _string(json['serviceVersion']),
+      )
+      ..lastActivity = _int(json['lastActivity']) ?? startedAt
+      ..backgroundAt = _int(json['backgroundAt'])
+      ..endedAt = _int(json['endedAt'])
+      ..endReason = EndReason.fromWire(json['endReason']);
+  }
 }
+
+String? _string(Object? value) => value is String ? value : null;
+int? _int(Object? value) => value is num ? value.toInt() : null;
 
 /// A `session.start` or `session.end`, for the caller to turn into a log record.
 class SessionEvent {
@@ -65,7 +115,8 @@ class SessionEvent {
 }
 
 /// The session state machine for mobile (docs/specs/session-lifecycle.md; the rules of
-/// `@ouo11y/react-native` `session/manager.ts`). In memory: time comes from [SessionClock].
+/// `@ouo11y/react-native` `session/manager.ts` and `sdk/ios` `SessionManager.swift`). Time comes
+/// from [SessionClock]; the session is saved in [store] so the next launch can close it.
 ///
 /// - A session ends at the earliest of: no activity for [inactivityTimeout], an age of
 ///   [maxDuration], and, while the app is in the background, a stay of [backgroundTimeout].
@@ -76,22 +127,32 @@ class SessionEvent {
 ///   The one exception is the maximum duration with the app in the foreground: the user is there,
 ///   so the next session starts at once (spec SES-9).
 /// - One timer at the earliest deadline ends an expired session even when nothing else happens.
+/// - A launch never continues the previous run's session (mobile start rule 1): see [start].
 class SessionManager {
   SessionManager({
     required this.onEvent,
     this.clock = const SystemClock(),
+    this.store,
     this.inactivityTimeout = const Duration(minutes: 30),
     this.maxDuration = const Duration(hours: 4),
     this.backgroundTimeout = const Duration(minutes: 15),
     this.sampleRate = 1,
     this.serviceVersion,
+    this.storeReadTimeout = const Duration(milliseconds: 1500),
     this.log,
   });
+
+  /// Activity is saved at most once a second (docs/specs/session-lifecycle.md, activity rules).
+  static const persistThrottle = Duration(seconds: 1);
 
   /// Receives `session.start` and `session.end`.
   final void Function(SessionEvent event) onEvent;
 
   final SessionClock clock;
+
+  /// Where the session is kept across launches; null keeps it in memory only.
+  final SessionStore? store;
+
   final Duration inactivityTimeout;
   final Duration maxDuration;
   final Duration backgroundTimeout;
@@ -101,12 +162,25 @@ class SessionManager {
 
   final String? serviceVersion;
 
+  /// How long a launch waits for the saved session before it goes on without it.
+  final Duration storeReadTimeout;
+
   /// Debug diagnostics.
   final void Function(String message)? log;
 
   SessionRecord? _current;
   SessionRecord? _lastEnded;
   Timer? _timer;
+  Future<void>? _started;
+
+  /// From the launch until the saved session has been read. Nothing is saved meanwhile: a save
+  /// would replace the previous run's session before the launch has read it.
+  bool _loading = false;
+
+  /// The file could not be read at launch: nothing is saved over it until it can be.
+  bool _storeUnreadable = false;
+  Future<bool>? _adopting;
+  int? _lastPersist;
 
   /// The last session that ended, if any.
   SessionRecord? get lastEnded => _lastEnded;
@@ -114,10 +188,35 @@ class SessionManager {
   /// The current session without side effects (null when it ended and was not replaced).
   SessionRecord? peek() => _current;
 
-  /// Starts the first session, at `init` with the app in the foreground.
-  void start() {
-    if (_current != null) return;
-    _create(clock.now());
+  /// The launch (mobile start rule 1). The previous run's session, read from [store], ends if
+  /// that run did not end it: with the deadline it passed, otherwise `terminated` at its last
+  /// activity. A new session starts and names it in `session.previous_id`. The new id is there at
+  /// once; its `session.start` waits for the read, so the previous `session.end` goes first.
+  ///
+  /// [foreground] false is a background launch (a push, a background fetch): the previous session
+  /// is closed, and none starts until activity (spec LIF-13). Calling it again does nothing.
+  Future<void> start({bool foreground = true}) =>
+      _started ??= _start(foreground);
+
+  Future<void> _start(bool foreground) async {
+    final now = clock.now();
+    final store = this.store;
+    if (store == null) {
+      if (foreground) _create(now);
+      return;
+    }
+    _loading = true;
+    final rec = foreground ? _create(now, emit: false) : null;
+    final stored = await _load(store);
+    _loading = false;
+    _storeUnreadable = stored is StoredUnreadable;
+    final previous = _savedSession(stored);
+    if (previous != null) {
+      _closePrevious(previous, now);
+      rec?.previousId = previous.id;
+    }
+    if (rec != null && identical(_current, rec)) _emitStart(rec);
+    _persist(force: true);
   }
 
   /// The valid session, without starting one (spec SES-10). A session that expired is ended here;
@@ -140,18 +239,21 @@ class SessionManager {
   }
 
   /// Activity (a touch, a screen change): refreshes the last activity, starting a new session when
-  /// the previous one has ended.
+  /// the previous one has ended. Saved at most once per [persistThrottle].
   void touch() {
     final now = clock.now();
     final rec = _ensure(now);
     rec.lastActivity = now;
+    _persist();
   }
 
-  /// The app left the foreground: its background stay starts counting.
+  /// The app left the foreground: its background stay starts counting. Saved at once, so a kill
+  /// in the background is ended with the right reason at the next launch.
   void onBackground() {
     final rec = _current;
     if (rec == null || rec.backgroundAt != null) return;
     rec.backgroundAt = clock.now();
+    _persist(force: true);
     _schedule();
   }
 
@@ -178,6 +280,9 @@ class SessionManager {
     if (rec != null) _end(rec, EndReason.manual, now);
     _create(now);
   }
+
+  /// Saves the session now, whatever the throttle (before the app may be killed).
+  void persistNow() => _persist(force: true);
 
   /// `shutdown()`: ends the session (`shutdown`); no next session starts.
   void shutdown() {
@@ -225,7 +330,7 @@ class SessionManager {
     return now >= at ? reason : null;
   }
 
-  SessionRecord _create(int now) {
+  SessionRecord _create(int now, {bool emit = true}) {
     final id = newSessionId();
     final rec = SessionRecord(
       id: id,
@@ -239,17 +344,22 @@ class SessionManager {
       'session started $id'
       '${rec.previousId != null ? ' (previous ${rec.previousId})' : ''}',
     );
+    _persist(force: true);
+    _schedule();
+    if (emit) _emitStart(rec);
+    return rec;
+  }
+
+  void _emitStart(SessionRecord rec) {
     _emit(
       SessionEvent('session.start', {
-        'session.id': id,
-        'ouo.session.started_at': now,
+        'session.id': rec.id,
+        'ouo.session.started_at': rec.startedAt,
         // Lets consumers scale counts of sampled sessions (spec SMP-3).
         'ouo.session.sample_rate': sampleRate,
         'session.previous_id': ?rec.previousId,
-      }, now),
+      }, rec.startedAt),
     );
-    _schedule();
-    return rec;
   }
 
   /// Ends [rec], stamped at the moment it really ended.
@@ -267,6 +377,8 @@ class SessionManager {
         (rec.backgroundAt ?? now) + backgroundTimeout.inMilliseconds,
         now,
       ),
+      // The previous run died after its last activity we know of.
+      EndReason.terminated => min(rec.lastActivity, now),
       _ => now,
     };
     rec
@@ -277,6 +389,8 @@ class SessionManager {
     if (identical(_current, rec)) {
       _current = null;
       dispose();
+      // Saved ended, so the next launch does not end it again.
+      _persist(force: true);
     }
     log?.call('session ended ${rec.id} (${reason.wire})');
     _emit(
@@ -290,6 +404,73 @@ class SessionManager {
         'session.previous_id': ?rec.previousId,
       }, endedAt),
     );
+  }
+
+  /// The previous run's session, unless that run ended it, ends as a launch ends it.
+  void _closePrevious(SessionRecord previous, int now) {
+    if (previous.endedAt != null) {
+      _lastEnded ??= previous;
+      return;
+    }
+    _end(previous, _expiredReason(previous, now) ?? EndReason.terminated, now);
+  }
+
+  Future<StoredSession> _load(SessionStore store) async {
+    try {
+      return await store.load().timeout(storeReadTimeout);
+    } catch (e) {
+      log?.call('saved session not read: $e');
+      return const StoredUnreadable();
+    }
+  }
+
+  SessionRecord? _savedSession(StoredSession stored) => switch (stored) {
+    StoredState(:final json) => SessionRecord.fromJson(
+      json['session'],
+      (id) => sampled(id, sampleRate, SamplingSalt.session),
+    ),
+    _ => null,
+  };
+
+  /// Saves the current session (or the last ended one), at most once per [persistThrottle]
+  /// unless [force]. The write runs off the UI thread; a failure is logged, never thrown.
+  void _persist({bool force = false}) {
+    final store = this.store;
+    if (store == null || _loading) return;
+    final now = clock.now();
+    final last = _lastPersist;
+    if (!force && last != null && now - last < persistThrottle.inMilliseconds) {
+      return;
+    }
+    _lastPersist = now;
+    unawaited(_save(store));
+  }
+
+  Future<void> _save(SessionStore store) async {
+    try {
+      if (_storeUnreadable && !await (_adopting ??= _adoptStored(store))) {
+        return;
+      }
+      final rec = _current ?? _lastEnded;
+      await store.save({'session': ?rec?.toJson()});
+    } catch (e) {
+      log?.call('session not saved: $e');
+    }
+  }
+
+  /// The file became readable (the first unlock after a reboot): does what the launch could not.
+  /// False while it is still unreadable.
+  Future<bool> _adoptStored(SessionStore store) async {
+    try {
+      final stored = await _load(store);
+      if (stored is StoredUnreadable) return false;
+      _storeUnreadable = false;
+      final previous = _savedSession(stored);
+      if (previous != null) _closePrevious(previous, clock.now());
+      return true;
+    } finally {
+      _adopting = null;
+    }
   }
 
   /// One timer at the earliest deadline; when it fires, an expired session ends, otherwise the
