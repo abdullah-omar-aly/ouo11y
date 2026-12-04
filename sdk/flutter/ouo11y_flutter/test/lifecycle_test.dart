@@ -13,6 +13,8 @@ void main() {
     Future<void> Function()? flush,
     int? task = 7,
     Duration deadline = const Duration(seconds: 10),
+    void Function()? onBackground,
+    void Function()? onForeground,
   }) => LifecycleFlush(
     flush:
         flush ??
@@ -26,6 +28,8 @@ void main() {
     },
     endBackgroundTask: (id) async => calls.add('end $id'),
     deadline: deadline,
+    onBackground: onBackground,
+    onForeground: onForeground,
   );
 
   Future<void> settle(LifecycleFlush o) async {
@@ -63,6 +67,44 @@ void main() {
 
     expect(calls, ['retry']);
   });
+
+  test('leaving the foreground tells the session first, then sends', () async {
+    final o = observer(onBackground: () => calls.add('session background'))
+      ..didChangeAppLifecycleState(AppLifecycleState.hidden)
+      ..didChangeAppLifecycleState(AppLifecycleState.paused);
+    await settle(o);
+
+    // paused tells the session again (it counts the stay from the first); one flush covers both.
+    expect(calls, [
+      'session background',
+      'begin',
+      'session background',
+      'flush',
+      'end 7',
+    ]);
+  });
+
+  test(
+    'back in the foreground tells the session first, then retries',
+    () async {
+      observer(onForeground: () => calls.add('session foreground'))
+          .didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(calls, ['session foreground', 'retry']);
+    },
+  );
+
+  test(
+    'a session callback that throws stops there: the flush still runs',
+    () async {
+      final o = observer(onBackground: () => throw StateError('boom'))
+        ..didChangeAppLifecycleState(AppLifecycleState.paused);
+      await settle(o);
+
+      expect(calls, ['begin', 'flush', 'end 7']);
+    },
+  );
 
   test('inactive alone does nothing', () async {
     observer().didChangeAppLifecycleState(AppLifecycleState.inactive);

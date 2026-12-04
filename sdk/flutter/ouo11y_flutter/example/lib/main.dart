@@ -73,12 +73,19 @@ class _HomePageState extends State<HomePage> {
           spacing: 16,
           children: [
             const Text('Session'),
-            SelectableText(Ouo.getSessionId() ?? 'SDK not started'),
+            // Null before init, and while no session is valid (the next touch starts one).
+            SelectableText(Ouo.getSessionId() ?? 'no session'),
             Text('Events sent: $_sent'),
             FilledButton(
               key: const Key('send-event'),
               onPressed: _sendEvent,
               child: const Text('Send event'),
+            ),
+            TextButton(
+              key: const Key('restart-session'),
+              // Ends the session (reason manual) and starts the next, linked to it.
+              onPressed: () => setState(Ouo.restartSession),
+              child: const Text('Restart session'),
             ),
           ],
         ),

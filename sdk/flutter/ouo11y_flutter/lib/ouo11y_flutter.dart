@@ -2,4 +2,5 @@
 /// ouo collector over OTLP/HTTP.
 library;
 
+export 'src/options.dart' show OuoSamplingOptions, OuoSessionOptions;
 export 'src/ouo.dart' show Ouo;

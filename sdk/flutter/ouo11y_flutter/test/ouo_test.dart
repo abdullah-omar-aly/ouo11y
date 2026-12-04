@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ouo11y_flutter/ouo11y_flutter.dart';
@@ -16,6 +18,16 @@ final _sessionId = RegExp(r'^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$');
 
 Future<void> _quiet() =>
     Future<void>.delayed(const Duration(milliseconds: 200));
+
+/// A finger on the screen and off again, through Flutter's pointer handling.
+void _tap() {
+  GestureBinding.instance
+    ..handlePointerEvent(const PointerDownEvent(position: Offset(5, 5)))
+    ..handlePointerEvent(const PointerUpEvent(position: Offset(5, 5)));
+}
+
+/// The record's time, in nanoseconds.
+int _time(ReceivedLog log) => int.parse(log.record['timeUnixNano']! as String);
 
 void main() {
   late FakeCollector collector;
@@ -47,6 +59,7 @@ void main() {
     String projectId = 'demo',
     String projectToken = 'pt_dev_demo_0000000000000000',
     String serviceName = 'flutter-test',
+    OuoSamplingOptions sampling = const OuoSamplingOptions(),
   }) => Ouo.init(
     endpoint: endpoint ?? '${collector.endpoint}/',
     projectId: projectId,
@@ -54,6 +67,7 @@ void main() {
     serviceName: serviceName,
     serviceVersion: '1.2.3',
     environment: 'test',
+    sampling: sampling,
   );
 
   test('before init every call is a no-op that does not throw', () async {
@@ -251,17 +265,22 @@ void main() {
       await Ouo.flush();
 
       final logs = collector.logs;
+      // Run 1's request (its session.start and the tap, in either order), then run 2 ends it.
+      final firstRun = logs
+          .where((l) => l.attributes['session.id'] == firstSession)
+          .map((l) => l.eventName)
+          .toList();
+      expect(firstRun, hasLength(3));
       expect(
-        logs
-            .where((l) => l.attributes['session.id'] == firstSession)
-            .map((l) => l.eventName),
-        ['session.start', 'offline.tap'],
+        firstRun.take(2),
+        unorderedEquals(['session.start', 'offline.tap']),
       );
-      expect(
-        logs.where((l) => l.attributes['session.id'] == Ouo.getSessionId()),
-        hasLength(1),
-        reason: 'the new run sends its own session.start too',
-      );
+      expect(firstRun.last, 'session.end');
+      final [newStart] = logs
+          .where((l) => l.attributes['session.id'] == Ouo.getSessionId())
+          .toList();
+      expect(newStart.eventName, 'session.start');
+      expect(newStart.attributes['session.previous_id'], firstSession);
     },
   );
 
@@ -276,10 +295,10 @@ void main() {
       2,
       timeout: const Duration(milliseconds: 800),
     );
-    expect(logs.map((l) => l.eventName), [
-      'session.start',
-      'before.background',
-    ]);
+    expect(
+      logs.map((l) => l.eventName),
+      unorderedEquals(['session.start', 'before.background']),
+    );
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 
@@ -290,7 +309,144 @@ void main() {
 
     final logs = await collector.waitForLogs(3);
     expect(collector.requests, hasLength(1));
-    expect(logs.map((l) => l.eventName), ['session.start', 'first', 'second']);
+    // session.start is queued once the launch has read the saved session, after events recorded
+    // right after init; it keeps the time the session started, so it sorts first.
+    expect(
+      logs.map((l) => l.eventName),
+      unorderedEquals(['session.start', 'first', 'second']),
+    );
+    final start = logs.singleWhere((l) => l.eventName == 'session.start');
+    expect(logs.map(_time), everyElement(greaterThanOrEqualTo(_time(start))));
+  });
+
+  test('the session is kept in <storage>/session.json', () async {
+    init();
+    await Ouo.flush();
+
+    final saved = jsonDecode(
+      File('${storage.path}/session.json').readAsStringSync(),
+    ) as Map<String, Object?>;
+    expect((saved['session']! as Map)['id'], Ouo.getSessionId());
+  });
+
+  test(
+    'a relaunch ends the previous session (terminated); the new one names it',
+    () async {
+      init();
+      await Ouo.flush();
+      final first = Ouo.getSessionId();
+      Ouo.resetForTesting(); // the app is killed: no session.end
+      init();
+      final second = Ouo.getSessionId();
+      await Ouo.flush();
+
+      final logs = collector.logs;
+      expect(logs.map((l) => l.eventName), [
+        'session.start',
+        'session.end',
+        'session.start',
+      ]);
+      expect(logs[1].attributes, containsPair('session.id', first));
+      expect(
+        logs[1].attributes,
+        containsPair('ouo.session.end_reason', 'terminated'),
+      );
+      expect(logs[2].attributes, containsPair('session.id', second));
+      expect(logs[2].attributes, containsPair('session.previous_id', first));
+    },
+  );
+
+  test('restartSession ends the session (manual); every record of the next names it', () async {
+    init();
+    await Ouo.flush();
+    final first = Ouo.getSessionId();
+    Ouo.restartSession();
+    final second = Ouo.getSessionId();
+    Ouo.recordEvent('after');
+    await Ouo.flush();
+
+    expect(second, allOf(matches(_sessionId), isNot(first)));
+    final logs = collector.logs;
+    expect(logs.map((l) => l.eventName), [
+      'session.start',
+      'session.end',
+      'session.start',
+      'after',
+    ]);
+    expect(logs[1].attributes, containsPair('session.id', first));
+    expect(
+      logs[1].attributes,
+      containsPair('ouo.session.end_reason', 'manual'),
+    );
+    for (final log in logs.skip(2)) {
+      expect(log.attributes, containsPair('session.id', second));
+      expect(log.attributes, containsPair('session.previous_id', first));
+    }
+  });
+
+  test(
+    'with debug, init says whether the launch is in the foreground and why',
+    () async {
+      final lines = <String>[];
+      final original = debugPrint;
+      debugPrint = (message, {wrapWidth}) => lines.add(message ?? '');
+      addTearDown(() => debugPrint = original);
+      final binding = TestWidgetsFlutterBinding.instance;
+      void start() => Ouo.init(
+        endpoint: collector.endpoint,
+        projectId: 'demo',
+        projectToken: 'pt_dev_demo_0000000000000000',
+        serviceName: 'flutter-test',
+        serviceVersion: '1.2.3',
+        debug: true,
+      );
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      start();
+      Ouo.resetForTesting();
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      addTearDown(
+        () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      start();
+
+      expect(lines.where((l) => l.startsWith('[ouo] init:')), [
+        '[ouo] init: foreground (lifecycle resumed)',
+        '[ouo] init: background launch, no session until the app opens (lifecycle paused)',
+      ]);
+    },
+  );
+
+  test('a session outside the sample sends nothing', () async {
+    init(sampling: const OuoSamplingOptions(sessionRate: 0));
+    expect(Ouo.getSessionId(), matches(_sessionId), reason: 'it exists');
+    Ouo.recordEvent('not.sent');
+    await Ouo.flush();
+    await _quiet();
+
+    expect(collector.requests, isEmpty);
+  });
+
+  test('a launch in the background starts no session; events are dropped until a touch starts one (LIF-13, SES-10)', () async {
+    final binding = TestWidgetsFlutterBinding.instance;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    addTearDown(
+      () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    );
+    init();
+    await Ouo.flush();
+    expect(Ouo.getSessionId(), isNull);
+    Ouo.recordEvent('in.background');
+
+    _tap();
+    final id = Ouo.getSessionId();
+    Ouo.recordEvent('after.touch');
+    await Ouo.flush();
+
+    expect(id, matches(_sessionId));
+    final logs = collector.logs;
+    expect(logs.map((l) => l.eventName), ['session.start', 'after.touch']);
+    expect(logs.map((l) => l.attributes['session.id']), everyElement(id));
   });
 
   test('newSessionId is a UUID v4 in hex, unique', () {
