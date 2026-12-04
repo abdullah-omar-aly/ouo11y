@@ -4,7 +4,7 @@ Operating manual for every coding agent (and human) working in this repository.
 
 ## What this project is
 
-ouo11y ("ouo" for short) is an OpenTelemetry-native Real User Monitoring platform. This repo is `github.com/ouo11y/ouo11y`. The MVP is done (its scope document, rum-api, the MVP Grafana plugin and the MVP replay path were removed on 2026-11-15). Current work follows `project/tracker/roadmap.md` and `project/tracker/checklist.md`; the long-term vision is in `docs/VISION.md`.
+ouo11y ("ouo" for short) is an OpenTelemetry-native Real User Monitoring platform. This repo is `github.com/ouo11y/ouo11y`. The MVP is done (its scope document, rum-api, the MVP Grafana plugin and the MVP replay path were removed by #208, merged 2026-12-04). Current work follows `project/tracker/checklist.md`; the long-term vision is in `docs/VISION.md`.
 
 ## Names and repos ([ADR-0009](docs/adr-archive/0009-org-and-product-naming.md))
 
@@ -30,7 +30,7 @@ collector/           ouo-collector (ocb distribution) and its components (Go)
 services/muninn/     replay and debug-file store (Go; ADR-0019, ADR-0026)
 libs/                generic libraries for client plugins: ouo-go (Go), ouo-kit (@ouo11y/kit); ADR-0025
 deploy/              compose/ (local + VM stack), helm/, vm/, envs/ (ouo-env), images/, scripts/
-examples/            demo web, mobile, sentry-mobile and backend apps; fast-tracked guides
+examples/            demo apps, quickstarts and example tooling
 tests/               end-to-end scenario
 docs/                user-facing docs: vision, MVP scope, specs, ADRs, operations, releasing
   adr/               architecture decision records (numbered)
@@ -80,7 +80,7 @@ Nobody waits on a pull request and no bot touches it. A PR is reviewed by a seco
 ## Definition of done for a phase
 
 - Code builds and tests pass locally with the commands listed in the phase tracker.
-- The acceptance checks listed in `project/tracker/mvp.md` for the phase are verified and the verification method is recorded.
+- The acceptance checks of the work item in `project/tracker/checklist.md` are verified and the verification method is recorded.
 - kb entries written for anything non-obvious.
 - Agent summary written, indexes updated, phase tracker updated.
 - One pull request per package or phase, cut from `origin/main`; work that needs another package's code waits for that package's merge.

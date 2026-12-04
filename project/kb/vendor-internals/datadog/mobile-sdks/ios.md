@@ -3,7 +3,7 @@
 - **SDK:** dd-sdk-ios **3.21.0** (tag commit `36ca2cfd`, 2026-10-29), through Swift Package Manager. Research date 2026-11-10.
 - **Shorthand:** `ios:` = `https://github.com/DataDog/dd-sdk-ios/blob/3.21.0/`
 - **Hands-on:**
-  - A UIKit app ([examples/datadog-capture/ios](../../../../../examples/datadog-capture/ios/project.yml)) on an iOS 27.0 simulator named `step6-datadog`, deleted afterwards.
+  - A UIKit app ([examples/datadog-capture/ios](https://github.com/ouo11y/ouo11y/blob/8cc1a3fc7b008b918926057b3cba83b6baf95f69/examples/datadog-capture/ios/project.yml)) on an iOS 27.0 simulator named `step6-datadog`, deleted afterwards.
   - Every feature's `customEndpoint` pointed at the local capture server.
   - Taps came from a timer "autopilot" because the simulator panel was not available to this agent. So touch records were not exercised.
 - Step 4 feature list: [datadog-mobile.md](../../../client-sdk-features/vendors/datadog-mobile.md).

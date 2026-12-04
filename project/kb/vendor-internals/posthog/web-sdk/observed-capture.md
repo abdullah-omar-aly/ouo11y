@@ -1,7 +1,7 @@
 # PostHog web SDK: what our capture saw, and bundle sizes
 
 - **SDK:** `posthog-js@1.447.6` from npm, dist files served locally (no CDN).
-- **Harness:** [examples/posthog-capture](../../../../../examples/posthog-capture/README.md). A Node capture server on 127.0.0.1:4570 mocks remote config and `/flags`. Headless Chrome 157 is driven over DevTools with real mouse and key input. The page is served as `posthog-capture.localhost`, because the replay network plugin is off on the exact hosts `localhost` and `127.0.0.1` (pj:browser-common/src/utils/request-utils.ts L7, L156-158).
+- **Harness:** [examples/posthog-capture](https://github.com/ouo11y/ouo11y/blob/8cc1a3fc7b008b918926057b3cba83b6baf95f69/examples/posthog-capture/README.md). A Node capture server on 127.0.0.1:4570 mocks remote config and `/flags`. Headless Chrome 157 is driven over DevTools with real mouse and key input. The page is served as `posthog-capture.localhost`, because the replay network plugin is off on the exact hosts `localhost` and `127.0.0.1` (pj:browser-common/src/utils/request-utils.ts L7, L156-158).
 - **Date:** 2026-11-10. Fixtures: [../wire-format/fixtures/](../wire-format/fixtures/).
 
 ## 1. One scripted session: what was sent

@@ -164,7 +164,7 @@ After the tag:
 8. [ ] Images: `docker buildx imagetools inspect ghcr.io/ouo11y/<image>:<version>` shows
    `linux/amd64` and `linux/arm64`.
 9. [ ] Images: pins that should follow the new version (chart defaults, `deploy/compose/.env.example`,
-   `deploy/compose/compose.images.yaml`, `examples/fast-tracked/00-stack.md`) are bumped in a
+   `deploy/compose/compose.images.yaml`) are bumped in a
    follow-up PR, and `deploy/scripts/gen-quickstart.sh` (reads ghcr.io anonymously) regenerates
    `deploy/compose/quickstart.yaml` with the new version and digest; then
    `node examples/quickstarts/check-embeds.mjs --write` updates the guides that embed it. The

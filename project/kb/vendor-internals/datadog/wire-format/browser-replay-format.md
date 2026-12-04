@@ -7,7 +7,7 @@
   - `schema:` = `https://github.com/DataDog/rum-events-format/blob/a435868176db82fc337d7b6771e16b758e188509/schemas/session-replay/`
 - Research date 2026-11-10.
 - Observed fixtures: [replay-segment-first.json](fixtures/browser/replay-segment-first.json), [replay-segment-next.json](fixtures/browser/replay-segment-next.json).
-- Decoder: [decode-change-snapshot.mjs](../../../../../examples/datadog-capture/decode-change-snapshot.mjs).
+- Decoder: [decode-change-snapshot.mjs](https://github.com/ouo11y/ouo11y/blob/8cc1a3fc7b008b918926057b3cba83b6baf95f69/examples/datadog-capture/decode-change-snapshot.mjs).
 
 **Main finding:** Datadog's docs still say replay "uses rrweb". The v7 SDK does **not** send rrweb snapshots anymore.
 - Full snapshots and DOM mutations use a compact, string-table-based "Change" encoding: record type **12**, plus full snapshots with `format: 1`.

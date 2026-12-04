@@ -111,17 +111,14 @@ Screens: `sentrydemo://screen/home`, `sentrydemo://screen/product?id=p-1002`,
 The `ouosentry` receiver ships in the released ouo collector image
 (`ghcr.io/ouo11y/collector`, version pinned by `OUO_COLLECTOR_VERSION` in
 `deploy/compose/.env.example`). The ouo images are public, so no `docker login` is needed
-(`examples/fast-tracked/00-stack.md`, Step 3, "Pull access"). Start the main stack with the
-released images:
+(see `deploy/README.md`). Start the main stack with the released images:
 
 ```bash
 docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.images.yaml up -d
 ```
 
-Without a login the pull fails with `denied` (HTTP 403). No access yet, or testing collector or
-plugin changes from this checkout: build from source instead by leaving
-`-f deploy/compose/compose.images.yaml` out; that needs no login
-(`examples/fast-tracked/00-stack.md`, Step 3).
+To test collector changes from this checkout, build from source instead by leaving
+`-f deploy/compose/compose.images.yaml` out.
 
 ## Configuration (build time, `app.config.ts`)
 

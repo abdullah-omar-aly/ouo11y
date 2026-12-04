@@ -9,7 +9,7 @@ How PostHog's web and mobile SDKs capture RUM data, what they put on the wire, h
   - posthog-react-native 4.85.4 with @posthog/react-native-plugin 2.13.0
   - PostHog server at commit `d231ab17` (2026-11-10)
 - **Method:**
-  - Web: observed with a local capture server ([examples/posthog-capture](../../../../examples/posthog-capture/README.md)).
+  - Web: observed with a local capture server ([examples/posthog-capture](https://github.com/ouo11y/ouo11y/blob/8cc1a3fc7b008b918926057b3cba83b6baf95f69/examples/posthog-capture/README.md)).
   - Mobile, storage and APIs: read from source at the pinned tags.
   - No PostHog Cloud account and no self-hosted PostHog were used.
 

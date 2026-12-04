@@ -69,7 +69,7 @@ Phases are stacked pull requests on github.com/ouo11y/ouo11y. Merge in order.
 - [x] HTML report in `project/reports/` with health charts, session to trace table, and a screenshot-free description of the replay flow (`project/reports/mvp-verification.html`; the replay flow is described in the acceptance table and additionally illustrated with screenshots under `project/agents/qa/reports/`)
 - [x] README quickstart (root `README.md`)
 
-All MVP phases are merged (statuses corrected 2026-10-17). Bug 1 of `project/agents/qa/reports/phase-6-bugs.html` was fixed on 2026-10-08; the Phase 5 simulator check was done once Xcode was installed (Phase 7). Open work lives in [checklist.md](checklist.md).
+All MVP phases are merged (statuses corrected 2026-10-17). Bug 1 of `project/agents/qa/reports/phase-6-bugs.html` was fixed on 2026-10-08; the Phase 5 simulator check was done once Xcode was installed (Phase 7). Open work lives in [checklist.md](../checklist.md).
 
 ## Phase 7 iOS replay (post-MVP, ADR-0006)
 

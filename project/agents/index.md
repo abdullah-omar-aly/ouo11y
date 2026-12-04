@@ -9,13 +9,13 @@ One folder per agent or team. Each folder has `index.md`, `tracker.md` and `summ
 | [backend-demo](backend-demo/) | `examples/backend` (Go API with OTel) | 1 |
 | [sdk-browser](sdk-browser/) | `sdk/browser` | 2 |
 | [web-demo](web-demo/) | `examples/ouo-web` | 2 |
-| [rum-api](rum-api/) | `services/rum-api` | 3 |
-| [grafana-plugin](grafana-plugin/) | `plugins/ouo11y-rum-app` | 4 |
+| [rum-api](rum-api/) | `services/rum-api` (removed 2026-12-04, #208) | 3, retired |
+| [grafana-plugin](grafana-plugin/) | `plugins/ouo11y-rum-app` (removed 2026-12-04, #208) | 4, retired |
 | [sdk-react-native](sdk-react-native/) | `sdk/react-native`, `examples/ouo-mobile` | 5 |
-| [qa](qa/) | end-to-end verification, `project/reports/` | 6 |
+| [qa](qa/) | end-to-end verification, `project/reports/` (its e2e scenario was removed 2026-12-04, #208) | 6, retired |
 | [ios-replay](ios-replay/) | `sdk/ios`, Expo module in `sdk/react-native` (`ios/`, `android/`, `src/replay.ts`), replay in `examples/ouo-mobile` | 7 |
-| [fast-tracked](fast-tracked/) | `examples/fast-tracked` onboarding guides (stack, Go backend, React, Expo iOS), `examples/quickstarts` standalone apps | docs |
-| [collector](collector/) | `collector/` custom distribution (ocb), replay receiver and exporter, rate limit processor, `deploy/compose/collector/` config and htpasswd | 8a |
+| [fast-tracked](fast-tracked/) | `examples/quickstarts` standalone apps (its `examples/fast-tracked` guides were removed 2026-12-04, checklist GC6) | docs |
+| [collector](collector/) | `collector/` custom distribution (ocb), rate limit processor (the replay receiver and exporter were removed 2026-12-04, #208), `deploy/compose/collector/` config and htpasswd | 8a |
 | [helm](helm/) | `deploy/helm` Kubernetes chart and kind verification | 8a |
 | [release](release/) | versioning, changelogs, package publishing workflows, upgrade procedure (`.github/`, `CHANGELOG.md`, package manifests) | 8a |
 | [rum-api-retirement](rum-api-retirement/) | debug files and erasure out of rum-api: Muninn sections 13 and 14, `libs/ouo-go` `symbolicate` / `erase` / `ouo-erase`, the `sdk/sourcemaps` upload (ADR-0026) | post-MVP |
@@ -30,10 +30,10 @@ One folder per agent or team. Each folder has `index.md`, `tracker.md` and `summ
 | [sdk-features](sdk-features/) | Step 4 of the post-MVP plan: `project/kb/client-sdk-features/`, the feature catalog, vendor comparison, target list and spec gaps | post-MVP step 4 |
 | [sdk-state](sdk-state/) | Step 5 of the post-MVP plan: `project/kb/client-sdk-state/`, the SDKs' spec compliance, gaps against Sentry and measured overhead, with the harnesses in `measure/` | post-MVP step 5 |
 | [sdk-safety](sdk-safety/) | The golden rule, "the app must not pay for the SDK's failures": `project/kb/client-sdk-safety/`, checklist, incidents, SDK grades and spec proposal | before post-MVP step 7 |
-| [vendor-research](vendor-research/) | Step 6 of the post-MVP plan: `project/kb/vendor-internals/`, Sentry, Datadog and PostHog internals (SDKs, wire formats, storage, read APIs) and the capture demos | post-MVP step 6 |
+| [vendor-research](vendor-research/) | Step 6 of the post-MVP plan: `project/kb/vendor-internals/`, Sentry, Datadog and PostHog internals (SDKs, wire formats, storage, read APIs) and the capture demos (Datadog and PostHog harnesses removed 2026-12-04, GC5; pinned at `8cc1a3fc` in the kb) | post-MVP step 6 |
 | [session-replay](session-replay/) | Session replay internals and borrowing recorders: `project/kb/session-replay/`; the Sentry iOS recorder spike, with its harness in `measure/` | post-MVP |
 | [muninn-design](muninn-design/) | Step 8 design of the post-MVP plan: ADR-0019, `docs/specs/muninn.md` and `project/kb/muninn/`, the Collector to Muninn replay path | post-MVP step 8 (design) |
-| [muninn-build](muninn-build/) | Muninn, the replay store (`services/muninn`), and the spec-wire Collector config that feeds it (`deploy/compose/collector/config.muninn.yaml`, `compose.muninn.yaml`, `ouo-env up --muninn`, `tests/e2e/muninn/`), from the ADR-0019 design | post-MVP step 8 |
+| [muninn-build](muninn-build/) | Muninn, the replay store (`services/muninn`), and the spec-wire Collector config that feeds it (`tests/e2e/muninn/`; its `config.muninn.yaml` and `compose.muninn.yaml` became the default stack in #208), from the ADR-0019 design | post-MVP step 8 |
 | [plugin-bff](plugin-bff/) | Generic libraries for clients' own plugins (ADR-0025): `libs/ouo-go` (Loki and Muninn readers, optional `redact` and `oidc`), `libs/ouo-kit` (`@ouo11y/kit` replay player), `project/kb/plugin/` | post-MVP step 9 |
 | [beta-cleanup](beta-cleanup/) | Paid-beta clean-up (GC) and the paid-beta checklist: removes what Muninn, `libs/` and the spec-built SDKs superseded (checklist section 1) | paid beta |
 

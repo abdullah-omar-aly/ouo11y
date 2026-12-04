@@ -4,7 +4,6 @@
 |---|---|
 | [README.md](README.md) | the quickstarts for readers, and how to run one |
 | [check-embeds.mjs](check-embeds.mjs) | keeps files embedded in the guides identical to their repo source (CI) |
-| [tiny-shop/](tiny-shop/README.md) | Express API + React app traced end to end; [build-it-yourself guide](tiny-shop/build-it-yourself-guide.md) |
 | [tiny-shop-otel/](tiny-shop-otel/README.md) | [build-it-yourself guide](tiny-shop-otel/build-it-yourself-guide.md); Tiny Shop without the ouo SDK: OpenTelemetry JS + web-vitals in the browser, and the contract ouo needs from a browser. **The reference quickstart for the rules below** |
 
 ## Rules for every quickstart
@@ -144,4 +143,3 @@ or needs a server, with a line count. tiny-shop-otel step 8 is the model.
 | Quickstart | Follows the rules | Still to change |
 |---|---|---|
 | [tiny-shop-otel](tiny-shop-otel/README.md) | all (reference) | nothing |
-| [tiny-shop](tiny-shop/README.md) | shape, embeds | one-file `quickstart.yaml` stack (3, 4); `~/Desktop` paths (2) |

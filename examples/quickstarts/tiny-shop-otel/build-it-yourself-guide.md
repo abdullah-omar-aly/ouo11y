@@ -10,7 +10,7 @@ You build, one step at a time, with no scripts:
 
 1. a plain Express API and a plain React page, with no telemetry at all;
 2. the ouo stack (the ouo collector, Tempo, Loki, Mimir, Grafana), one folder per service;
-3. the backend traced with the OpenTelemetry Node SDK (the same as in [Tiny Shop](../tiny-shop/build-it-yourself-guide.md));
+3. the backend traced with the OpenTelemetry Node SDK;
 4. the browser, by hand: OpenTelemetry spans and logs, a session id, the RUM events ouo
    understands.
 
@@ -882,8 +882,7 @@ Stop it and start it with `OUO_OTLP_ENDPOINT=http://localhost:14318 npm start` i
 
 The line that matters for this guide is `BaggageSpanProcessor`: in step 6a the browser sends
 `baggage: session.id=...,user.id=...` with every API call, and this processor copies both onto
-every backend span. The full walk-through of these two files is
-[Tiny Shop, step 5](../tiny-shop/build-it-yourself-guide.md#step-5-instrument-the-backend).
+every backend span.
 
 ## Step 6. Instrument the web app by hand
 

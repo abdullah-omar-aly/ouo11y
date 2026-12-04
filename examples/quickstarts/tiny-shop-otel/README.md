@@ -1,6 +1,6 @@
 # Tiny Shop OTel: ouo RUM without the ouo SDK
 
-The [Tiny Shop](../tiny-shop/README.md) app, with the web app instrumented by hand: the
+A tiny shop (an Express API and a React page), with the web app instrumented by hand: the
 OpenTelemetry JS SDK and
 [web-vitals](https://github.com/GoogleChrome/web-vitals), no `@ouo11y/browser`. For teams that
 want ouo's sessions and traces but keep their browser instrumentation to standard open

@@ -1,6 +1,6 @@
 # Datadog capture fixtures
 
-Real requests captured on 2026-11-10 by [examples/datadog-capture](../../../../../../examples/datadog-capture/README.md):
+Real requests captured on 2026-11-10 by [examples/datadog-capture](https://github.com/ouo11y/ouo11y/blob/8cc1a3fc7b008b918926057b3cba83b6baf95f69/examples/datadog-capture/README.md):
 - Browser SDK 7.17.0 in headless Chrome.
 - dd-sdk-ios 3.21.0 on an iOS 27 simulator.
 

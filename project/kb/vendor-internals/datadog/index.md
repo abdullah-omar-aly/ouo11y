@@ -31,4 +31,4 @@ Start with the explainer. Datadog cannot be self-hosted and no account was creat
 | [apis/read-apis.md](apis/read-apis.md) | Which public APIs could a Datadog bridge call (events search, aggregate, replay segments), with auth, pagination and rate limits? |
 | [apis/storage-and-retention.md](apis/storage-and-retention.md) | What is publicly known about how long and where Datadog keeps RUM events and replays? |
 
-The capture demo lives in [examples/datadog-capture](../../../../examples/datadog-capture/README.md).
+The capture demo lives in [examples/datadog-capture](https://github.com/ouo11y/ouo11y/blob/8cc1a3fc7b008b918926057b3cba83b6baf95f69/examples/datadog-capture/README.md).

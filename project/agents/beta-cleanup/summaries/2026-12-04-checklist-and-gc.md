@@ -64,3 +64,7 @@ claude/plugin-funnels-overview ba1c5cec377f80f297eb2bd3eca4f8a6dfb72b38
 ## Update: #208 merged
 
 The founder merged #208 (`d0ced8a7`). #229 was rebased on it: `checklist.md` conflicted and resolved to #229's version, which already carried #208's checklist edits (N8, N11, N28, N30, N41, N78, N85, N90 closed; N101, N105, N116 added); every id was checked. GC1 and GC2 are marked done: release PRs #203 and #204 were closed with their branches, and release-please no longer lists rum-api or the plugin. Next: rebase `claude/beta-cleanup-gc-examples` (GC5, GC6, the GC8 tracker archive) on main and open it as the next PR.
+
+## Update: GC5, GC6, GC8 PR
+
+#229 merged. Branch `claude/beta-cleanup-gc-examples` rebased on main (`project/tracker/index.md` conflict: kept the new checklist description and the archive rows). The PR deletes `examples/{datadog-capture,posthog-capture,fast-tracked}` and `examples/quickstarts/tiny-shop`, moves `project/tracker/{mvp,roadmap}.md` to `project/tracker/archive/`, points vendor-internals kb links at the harnesses on `8cc1a3fc`, fixes the README examples and e2e rows, and marks the rum-api, grafana-plugin and qa agents retired (web-demo stays: it owns `examples/ouo-web`). Verified: lychee offline 0 errors, `check-embeds.mjs` in sync, no reference to the deleted paths in `.github/`, `package.json`, release-please or `deploy/`. Left: GC7 (docs/operations rewrite), GC9 (kb-archive).

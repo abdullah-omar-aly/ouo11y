@@ -1,7 +1,7 @@
 # Browser SDK: what it actually sent
 
 - **SDK:** `@datadog/browser-rum` / `@datadog/browser-logs` **7.17.0**, loaded from the npm package's `bundle/` files (no CDN). Captured 2026-11-10.
-- **Rig:** [examples/datadog-capture](../../../../../examples/datadog-capture/README.md). The `proxy` option points at a local Node server that decodes and stores every request.
+- **Rig:** [examples/datadog-capture](https://github.com/ouo11y/ouo11y/blob/8cc1a3fc7b008b918926057b3cba83b6baf95f69/examples/datadog-capture/README.md). The `proxy` option points at a local Node server that decodes and stores every request.
   - `drive.mjs` clicks and types in headless Chrome over the DevTools protocol, so all events are trusted (`isTrusted: true`).
   - It then navigates to `about:blank` to trigger the exit flush.
 - **Runs:**

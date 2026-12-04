@@ -32,7 +32,7 @@ Agents and the founder run stacks as named envs behind one proxy instead of raw
 `http://grafana.<env>.ouo.localhost` (main: `http://grafana.ouo.localhost`, admin / testing567),
 `ls`, `gc` and `down` keep the laptop clean, and only the SDK ingest ports a device needs are
 published. See [envs/README.md](envs/README.md). The commands below are the plain compose path
-(single stack, host ports from `.env`), still used by CI, the VM install and the fast-tracked guides.
+(single stack, host ports from `.env`), still used by CI and the VM install.
 
 **No clone at all:** [compose/quickstart.yaml](compose/quickstart.yaml) is the stack on the
 latest release: the ouo images default to `:latest`, and every mounted config is inlined
@@ -78,8 +78,7 @@ Builder, which takes a few minutes. Data lives in named volumes (`ouo_grafana-da
 the pinned `ghcr.io/ouo11y/{collector,muninn}` images. They are public: no
 `docker login` and no token. A pull that fails with `denied` (HTTP 403) means Docker still
 sends an old ghcr.io login whose token expired; `docker logout ghcr.io` and pull again. The
-plain `compose.yaml` above builds the same two from source. Full steps:
-`examples/fast-tracked/00-stack.md`, Step 3.
+plain `compose.yaml` above builds the same two from source.
 
 ## Ports
 
