@@ -60,6 +60,7 @@ Unit tests: `npm run -w sdk/browser test`, `npm run -w sdk/react-native test`,
 | `services/muninn` | Muninn, the replay and debug-file store (Go) |
 | `libs/` | `ouo-go` (Go) and `@ouo11y/kit`, generic libraries for a client's own plugin |
 | `deploy/` | `compose/` local stack and configs, `helm/` chart, `vm/` single-VM install, `envs/` named local environments (`ouo-env`), `images/`, `scripts/` |
+| `examples/` | demo apps: [`otel-demo`](examples/otel-demo/README.md), the OpenTelemetry Demo on ouo with the browser and React Native SDKs |
 | `tests/e2e` | `muninn/`, the Muninn end-to-end check |
 | `docs/` | user-facing docs: [vision](docs/VISION.md), [specs](docs/specs/), [ADRs](docs/adr/README.md), [operations](docs/operations/index.md), [releasing](docs/releasing.md) ([index](docs/index.md)) |
 | `project/` | how the project is run, not shipped: `agents/` (one folder per agent), `kb/` (knowledge base), `kb-archive/` (MVP-era knowledge base), `tracker/` ([checklist](project/tracker/checklist.md) and phase trackers), `reports/` (HTML verification reports) |

@@ -30,6 +30,7 @@ collector/           ouo-collector (ocb distribution) and its components (Go)
 services/muninn/     replay and debug-file store (Go; ADR-0019, ADR-0026)
 libs/                generic libraries for client plugins: ouo-go (Go), ouo-kit (@ouo11y/kit); ADR-0025
 deploy/              compose/ (local + VM stack), helm/, vm/, envs/ (ouo-env), images/, scripts/
+examples/            demo apps: otel-demo (the OpenTelemetry Demo on ouo)
 tests/               end-to-end scenario
 docs/                user-facing docs: vision, MVP scope, specs, ADRs, operations, releasing
   adr/               architecture decision records (numbered)
