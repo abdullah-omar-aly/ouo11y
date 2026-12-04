@@ -1,7 +1,7 @@
 // End-to-end check of the spec-wire replay path (ADR-0019, docs/specs/muninn.md) against
-// an ouo-env stack started with --muninn:
+// an ouo-env stack (Muninn is in the default stack):
 //
-//   deploy/envs/ouo-env up <env> --muninn
+//   deploy/envs/ouo-env up <env>
 //   eval "$(deploy/envs/ouo-env env <env>)"
 //   (cd tests/e2e/muninn && npm install && npx playwright install chromium && node run.mjs)
 //
@@ -21,7 +21,7 @@
 // Environment (ouo-env env <env> exports the URLs; the rest default to compose's dev values):
 //   OUO_OTLP_URL, OUO_MUNINN_URL, OUO_LOKI_URL, OUO_COMPOSE_PROJECT (docker compose -p, for 4)
 //   OUO_PROJECT_ID / OUO_PROJECT_TOKEN  (demo / pt_dev_demo_0000000000000000)
-//   OUO_MUNINN_READ_TOKEN / OUO_MUNINN_INGEST_TOKEN  (compose.muninn.yaml's dev tokens)
+//   OUO_MUNINN_READ_TOKEN / OUO_MUNINN_INGEST_TOKEN  (compose.yaml's dev tokens)
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";

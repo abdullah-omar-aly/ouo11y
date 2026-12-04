@@ -22,13 +22,13 @@ With a relative `endpoint` the SDK resolves it against the page and posts to:
 | OTLP traces | `/otel/v1/traces` | collector OTLP/HTTP receiver, port 4318, `/v1/traces` |
 | OTLP logs (events, and replay chunks as `ouo.replay.chunk` records) | `/otel/v1/logs` | collector OTLP/HTTP receiver, port 4318, `/v1/logs` |
 
-Any prefix works (`/otel` is an example; something app-specific like `/_t` is less likely to be on a list). From `@ouo11y/browser` 0.4 replay travels on `/v1/logs` as OTLP protobuf, so the browser SDK needs no second route; the `/v1/replay/*` rules in the examples below are only for the mobile SDKs and older browser SDK versions, which post replay to the collector's replay receiver on port 4319.
+Any prefix works (`/otel` is an example; something app-specific like `/_t` is less likely to be on a list). Replay travels on `/v1/logs` as OTLP (`@ouo11y/browser` 0.4 and later, `@ouo11y/react-native` 0.4 and later), so one route is enough. Older SDK versions and the standalone native iOS and Android replay post replay to `/v1/replay/*` on port 4319, which has no receiver on the current stack ([compatibility.md](compatibility.md)); a proxy cannot fix that, upgrade the SDK.
 
 ## What the proxy must do
 
-- Strip the prefix and forward everything under `/otel/` to port 4318 (and, for SDKs that still use the replay receiver, `/otel/v1/replay/*` to port 4319, with that rule first where rules match in order).
-- Pass the body and its headers through untouched: `Authorization` (the SDK still sends the project credential), `Content-Type` (`application/json` for telemetry, `application/x-protobuf` for replay chunks), and `Content-Encoding: gzip` (the SDK compresses bodies of 1 KB or more; the collector decompresses them). Do not decompress or re-encode.
-- Allow bodies up to 8 MB (the replay receiver's limit; chunks are 256 KB by default).
+- Strip the prefix and forward everything under `/otel/` to port 4318.
+- Pass the body and its headers through untouched: `Authorization` (the SDK still sends the project credential), `Content-Type` (`application/json` or `application/x-protobuf`), and `Content-Encoding: gzip` (the SDK compresses bodies of 1 KB or more; the collector decompresses them). Do not decompress or re-encode.
+- Allow bodies up to 8 MB (replay chunks are 256 KB by default).
 - Pass `429` and `503` answers and their `Retry-After` header back unchanged: the SDK retries on them and waits as asked.
 - Add `X-Forwarded-For` and run the collector with `OUO_RATELIMIT_CLIENT_KEY=x_forwarded_for`. Otherwise every user shares the proxy's address and one per-client rate-limit bucket.
 
@@ -37,20 +37,12 @@ CORS does not apply to same-origin requests. The collector's `OUO_ALLOWED_ORIGIN
 ## nginx
 
 ```nginx
-upstream ouo_otlp   { server ouo-collector:4318; }
-upstream ouo_replay { server ouo-collector:4319; }
+upstream ouo_otlp { server ouo-collector:4318; }
 
 server {
     # ... your site ...
 
-    # Replay chunks: the collector's replay receiver. The longer prefix wins over /otel/.
-    location /otel/v1/replay/ {
-        proxy_pass http://ouo_replay/v1/replay/;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        client_max_body_size 8m;
-    }
-
-    # OTLP/HTTP traces and logs.
+    # OTLP/HTTP traces and logs (replay chunks are OTLP logs).
     location /otel/ {
         proxy_pass http://ouo_otlp/;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -67,12 +59,6 @@ server {
 example.com {
     # ... your site ...
 
-    # Replay chunks: drop /otel, keep /v1/replay/...
-    handle /otel/v1/replay/* {
-        uri strip_prefix /otel
-        reverse_proxy ouo-collector:4319
-    }
-
     # OTLP/HTTP traces and logs: handle_path strips /otel.
     handle_path /otel/* {
         reverse_proxy ouo-collector:4318
@@ -80,7 +66,7 @@ example.com {
 }
 ```
 
-Caddy tries `handle` blocks from the most specific path matcher down, so the replay block wins for `/otel/v1/replay/...`. `reverse_proxy` sets `X-Forwarded-For` itself.
+`reverse_proxy` sets `X-Forwarded-For` itself.
 
 ## Next.js (rewrites)
 
@@ -90,8 +76,6 @@ module.exports = {
   async rewrites() {
     const collector = process.env.OUO_COLLECTOR_HOST; // for example "ouo-collector.internal"
     return [
-      // First match wins: replay before the catch-all.
-      { source: "/otel/v1/replay/:path*", destination: `http://${collector}:4319/v1/replay/:path*` },
       { source: "/otel/:path*", destination: `http://${collector}:4318/:path*` },
     ];
   },
@@ -109,7 +93,6 @@ For local development the same route keeps dev and production configs alike:
 export default defineConfig({
   server: {
     proxy: {
-      "/otel/v1/replay": { target: "http://localhost:4319", rewrite: (p) => p.replace(/^\/otel/, "") },
       "/otel": { target: "http://localhost:4318", rewrite: (p) => p.replace(/^\/otel/, "") },
     },
   },

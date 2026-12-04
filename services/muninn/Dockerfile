@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Same shape as services/rum-api: cross-compiled build stage, distroless runtime, the
+# Cross-compiled build stage, distroless runtime, the
 # binary probes itself for the health check. VERSION is stamped into the binary.
 FROM --platform=$BUILDPLATFORM golang:1.26 AS build
 ARG TARGETOS

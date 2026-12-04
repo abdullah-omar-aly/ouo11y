@@ -29,10 +29,10 @@ Storage layout under `[<prefix>/]muninn/`: `<tenant>/<project>/<session>/<replay
 go run . -config.file=config.example.yaml -config.expand-env=true
 ```
 
-Every key and its default is in [config.example.yaml](config.example.yaml). In the local stack it runs from `deploy/compose/compose.muninn.yaml` on MinIO, next to a Collector on `deploy/compose/collector/config.muninn.yaml`:
+Every key and its default is in [config.example.yaml](config.example.yaml). In the local stack it runs from `deploy/compose/compose.yaml` on MinIO, next to a Collector on `deploy/compose/collector/config.muninn.yaml`:
 
 ```bash
-deploy/envs/ouo-env up <env> --muninn
+deploy/envs/ouo-env up <env>
 ```
 
 Its own traces, logs and metrics (`muninn.ingest.records`, `muninn.ingest.bytes`, `muninn.ingest.request.duration`, `muninn.read.requests`, `muninn.read.bytes`, `muninn.store.operation.duration`, `muninn.sweeper.deleted`) go to the Collector over OTLP (`OTEL_EXPORTER_OTLP_*`), like every platform service. Deletes are logged there too.
