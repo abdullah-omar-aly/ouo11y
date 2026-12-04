@@ -177,6 +177,9 @@ class SessionManager {
   /// would replace the previous run's session before the launch has read it.
   bool _loading = false;
 
+  /// The launch's session while its `session.start` waits for the read.
+  SessionRecord? _pendingStart;
+
   /// The file could not be read at launch: nothing is saved over it until it can be.
   bool _storeUnreadable = false;
   Future<bool>? _adopting;
@@ -206,16 +209,16 @@ class SessionManager {
       return;
     }
     _loading = true;
-    final rec = foreground ? _create(now, emit: false) : null;
+    final rec = _pendingStart = foreground ? _create(now, emit: false) : null;
     final stored = await _load(store);
     _loading = false;
     _storeUnreadable = stored is StoredUnreadable;
     final previous = _savedSession(stored);
     if (previous != null) {
       _closePrevious(previous, now);
-      rec?.previousId = previous.id;
+      if (identical(_pendingStart, rec)) rec?.previousId = previous.id;
     }
-    if (rec != null && identical(_current, rec)) _emitStart(rec);
+    _sendPendingStart();
     _persist(force: true);
   }
 
@@ -281,8 +284,9 @@ class SessionManager {
     _create(now);
   }
 
-  /// Saves the session now, whatever the throttle (before the app may be killed).
-  void persistNow() => _persist(force: true);
+  /// Saves the session now, whatever the throttle (before the app may be killed). Completes once
+  /// it is saved, or the save failed; never throws.
+  Future<void> persistNow() => _persist(force: true);
 
   /// `shutdown()`: ends the session (`shutdown`); no next session starts.
   void shutdown() {
@@ -362,8 +366,17 @@ class SessionManager {
     );
   }
 
+  /// The launch's `session.start`, once: after the read, or before its `session.end` when the
+  /// session ends during the read (a restart right after `init`).
+  void _sendPendingStart() {
+    final rec = _pendingStart;
+    _pendingStart = null;
+    if (rec != null) _emitStart(rec);
+  }
+
   /// Ends [rec], stamped at the moment it really ended.
   void _end(SessionRecord rec, EndReason reason, int now) {
+    if (identical(rec, _pendingStart)) _sendPendingStart();
     final endedAt = switch (reason) {
       EndReason.inactivity => min(
         rec.lastActivity + inactivityTimeout.inMilliseconds,
@@ -433,17 +446,18 @@ class SessionManager {
   };
 
   /// Saves the current session (or the last ended one), at most once per [persistThrottle]
-  /// unless [force]. The write runs off the UI thread; a failure is logged, never thrown.
-  void _persist({bool force = false}) {
+  /// unless [force]. The write runs off the UI thread; a failure is logged, never thrown. The
+  /// returned future completes when the save is done; most callers do not wait for it.
+  Future<void> _persist({bool force = false}) {
     final store = this.store;
-    if (store == null || _loading) return;
+    if (store == null || _loading) return Future.value();
     final now = clock.now();
     final last = _lastPersist;
     if (!force && last != null && now - last < persistThrottle.inMilliseconds) {
-      return;
+      return Future.value();
     }
     _lastPersist = now;
-    unawaited(_save(store));
+    return _save(store);
   }
 
   Future<void> _save(SessionStore store) async {

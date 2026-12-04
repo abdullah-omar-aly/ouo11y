@@ -81,3 +81,21 @@ class FileSessionStore implements SessionStore {
     return result;
   }
 }
+
+/// A store known later: the storage directory comes from the native side, and `init` does not
+/// wait for it (spec LIF-2). Loads and saves wait for [store], then reach it in the order they were
+/// called. Without a store (no storage directory) there is nothing to load and nothing is saved.
+class DeferredSessionStore implements SessionStore {
+  DeferredSessionStore(this.store);
+
+  final Future<SessionStore?> store;
+
+  @override
+  Future<StoredSession> load() async =>
+      await (await store)?.load() ?? const StoredMissing();
+
+  @override
+  Future<void> save(Map<String, Object?> state) async {
+    await (await store)?.save(state);
+  }
+}

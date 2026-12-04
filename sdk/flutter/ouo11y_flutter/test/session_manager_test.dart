@@ -559,6 +559,22 @@ void main() {
       },
     );
 
+    test('a restart while the launch reads sends that session\'s start before its end', () async {
+      store.hold = Completer();
+      final run = launch();
+      final starting = run.start();
+      final first = run.peek()!;
+      run.restart();
+      store.hold!.complete();
+      await starting;
+
+      expect(names(), ['session.start', 'session.end', 'session.start']);
+      expect(events[0].attributes['session.id'], first.id);
+      expect(events[1].attributes['session.id'], first.id);
+      expect(events[2].attributes['session.previous_id'], first.id);
+      run.dispose();
+    });
+
     test('start twice starts one session', () async {
       final run = launch();
       await Future.wait([run.start(), run.start()]);
