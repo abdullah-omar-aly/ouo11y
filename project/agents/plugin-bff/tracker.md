@@ -9,6 +9,7 @@
 | 2026-11-25 | `@ouo11y/kit` plays `ouo-video/1` (`VideoPlayer`, `parseVideoChunk`, `videoTimeline`; `ReplayPlayer` dispatches by format, no new prop) ([summary](summaries/2026-11-25-kit-video-player.md)). PR open |
 | 2026-11-30 | `@ouo11y/kit`: seekable players with one control bar, `rrweb/2` read as it arrives on `@rrweb/replay` (rrweb-player dropped), `--ouo-player-*` theming ([summary](summaries/2026-11-30-kit-seek-players.md)). PR open |
 | 2026-12-04 | `@ouo11y/kit`: `recordedActivity`, `activityMarks`, `chunkCache` from a pilot client's plugin, `examples/kit-player` ([summary](summaries/2026-12-04-kit-pilot-port.md)). PR open |
+| 2026-12-04 | `ouo-go`: `ServeChunk` writes chunks gzip'd ([summary](summaries/2026-12-04-ouo-go-serve-chunk.md)). PR open |
 
 ## Open
 

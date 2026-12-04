@@ -44,6 +44,7 @@ redact.Manifest(m, redact.Identity)
 | `Muninn.ListReplays` | A session's replays (spec 7.1) |
 | `Muninn.Manifest` | A replay's manifest (spec 7.2) without Muninn's chunk paths. Chunk `Attributes` are every stored attribute (MUN-6) and may carry identity |
 | `Muninn.Chunk` | One chunk's bytes, decompressed, and its format id |
+| `ServeChunk` | Not a read: writes a `Muninn.Chunk` body as an HTTP answer, gzip'd when the client accepts it (an `rrweb/2` chunk sent decompressed is about 9 times its stored size, and Grafana does not compress plugin answers); sets `Content-Type` and `Vary`, leaves caching and access to you |
 | `Muninn.DebugFile` | One debug file (spec 13.3: kind `sourcemap`, `dsym` or `proguard`, debug id 32-hex or dashed, any case), decompressed up to the kind's upload limit; `ErrNotFound` when there is none |
 | `Muninn.DebugFileIDs` | The debug ids uploaded for a release and file (spec 13.3, DBG-11), sorted; the file is normalised with `DebugFilePath`, so a script URL can be passed as recorded |
 | `Muninn.DeleteSessionReplays`, `Muninn.DeleteProject` | Muninn's delete API (spec 8, MUN-40, MUN-41, MUN-45): a session's replays (read token); a project's replays and debug files, with counts (`AdminToken`) |
