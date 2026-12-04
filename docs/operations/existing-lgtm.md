@@ -10,7 +10,7 @@ below, nothing changes for your existing data.
 
 | Deployment | How |
 |---|---|
-| Helm | `lgtm.mode: external`, `-f deploy/helm/ouo/values-external-lgtm.yaml` (`deploy/helm/ouo/README.md`) |
+| Helm | `lgtm.mode: external`, `-f deploy/helm/ouo11y/values-external-lgtm.yaml` (`deploy/helm/ouo11y/README.md`) |
 | Compose / VM | `-f deploy/compose/compose.external.yaml` after the other compose files (section 7) |
 
 ## 1. What stays where

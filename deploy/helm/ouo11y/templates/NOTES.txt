@@ -1,4 +1,4 @@
-ouo {{ .Chart.Version }} (app {{ .Chart.AppVersion }}) is installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+ouo11y {{ .Chart.Version }} (app {{ .Chart.AppVersion }}) is installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
 
 LGTM mode: {{ .Values.lgtm.mode }}{{ if eq .Values.lgtm.mode "external" }} (Loki {{ include "ouo.lokiUrl" . }}, Tempo {{ include "ouo.tempoUrl" . }}, Mimir {{ include "ouo.mimirUrl" . }}){{ end }}
 
@@ -22,7 +22,10 @@ public ports with port-forwards (set collector.ingress.enabled=true or collector
 
 {{- if .Values.collector.enabled }}
 
-Replay chunks go to Muninn at {{ .Values.muninn.endpoint }} (tenant {{ .Values.muninn.tenant }}); this chart does not deploy Muninn.
+Replay chunks go to Muninn at {{ include "ouo.muninnUrl" . }} (tenant {{ .Values.muninn.tenant }}){{ if .Values.muninn.enabled }}, run by this chart
+({{ .Values.muninn.storage.backend }} store, replay retention {{ .Values.retention.replays }}). It is cluster-internal: your plugin backend
+reads it with muninn.readToken, ouo-erase deletes with muninn.adminToken{{ if not .Values.muninn.readToken }} (no read token set: reads answer 401){{ end }}.
+CI uploads debug files to PUT /api/v1/projects/<project>/debug-files/*, the one route you may publish (README.md){{ else }} (external){{ end }}.
 {{- end }}
 {{- if .Values.grafana.enabled }}
 {{- if .Values.grafana.ingress.enabled }}
@@ -54,12 +57,12 @@ Projects (ADR-0007): every SDK and every OTLP exporter authenticates with HTTP B
   !!! before anything another person can reach.
 {{- end }}
 
-SDK snippet (browser and React Native SDKs 0.2.0):
-  initRUM({
+Browser SDK (@ouo11y/browser 0.4; React Native: sdk/react-native/README.md):
+  init({
     endpoint: "{{ include "ouo.collectorPublicUrl" . }}",
     projectId: "{{ with first .Values.projects }}{{ .id }}{{ else }}<project id>{{ end }}",
     projectToken: "<project token>",
-    service: { name: "web-store", version: "1.0.0", environment: "production" },
+    serviceName: "web-store", serviceVersion: "1.0.0", environment: "production",
   })
 Stock OpenTelemetry SDKs: OTEL_EXPORTER_OTLP_ENDPOINT={{ include "ouo.collectorPublicUrl" . }}
   OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic%20$(printf '<id>:<token>' | base64)"
@@ -70,4 +73,4 @@ with the same Basic credential (gRPC metadata `authorization`). Client rate-limi
 {{- end }}
 
 Uninstall keeps the data: PersistentVolumeClaims are annotated helm.sh/resource-policy: keep
-(Grafana, the collector replay queue when persisted) or belong to StatefulSets (Loki, Tempo, Mimir). See README.md.
+(Grafana, Muninn's filesystem store, the collector replay queue when persisted) or belong to StatefulSets (Loki, Tempo, Mimir). See README.md.

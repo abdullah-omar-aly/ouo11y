@@ -1,0 +1,24 @@
+{{- $p := .Values.muninn.storage.filesystem.persistence }}
+{{- if and .Values.muninn.enabled (eq .Values.muninn.storage.backend "filesystem") (not $p.existingClaim) }}
+# Muninn's store: replays, debug files and the audit records of ouo-erase. Kept on uninstall.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ouo.muninn.fullname" . }}
+  labels:
+    {{- include "ouo.labels" (dict "root" . "component" "muninn") | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+    {{- with $p.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  accessModes:
+    {{- toYaml $p.accessModes | nindent 4 }}
+  {{- with $p.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.size }}
+{{- end }}

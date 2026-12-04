@@ -37,7 +37,7 @@ Each package's own changelog has the details under Unreleased.
 | `rum-api` | 0.6.0 (released 2026-10-31) | removed 2026-11-15; history at tag `rum-api-v*` | `rum-api-v` |
 | `grafana` image | 0.6.0 (released 2026-10-31, Grafana 13.2.5, plugin 0.10.0 inside) | removed 2026-11-15; history at tag `grafana-v*` | `grafana-v` |
 | `collector` image (ouo-collector) | 0.5.0 (released 2026-10-31) | [collector/CHANGELOG.md](collector/CHANGELOG.md) | `collector-v` |
-| Helm chart `ouo` | 0.2.0 (released 2026-10-31; GitHub "Latest") | [deploy/helm/ouo/CHANGELOG.md](deploy/helm/ouo/CHANGELOG.md) | `chart-v` |
+| Helm chart `ouo11y` | 0.2.0 as `ouo` (released 2026-10-31, package and release deleted 2026-12-04; ADR-0029) | [deploy/helm/ouo11y/CHANGELOG.md](deploy/helm/ouo11y/CHANGELOG.md) | `chart-v` |
 
 ## Release trains
 

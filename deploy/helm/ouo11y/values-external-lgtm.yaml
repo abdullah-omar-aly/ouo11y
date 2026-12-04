@@ -1,13 +1,16 @@
-# Install ouo next to an existing Grafana LGTM stack (the customer's Loki, Tempo and
-# Mimir). What those backends need: docs/operations/existing-lgtm.md. Nothing LGTM is deployed; the collector and Grafana point at the URLs
-# below. Replace the hosts with your Services (the defaults match the upstream
+# Install ouo11y next to an existing Grafana LGTM stack (the customer's Loki, Tempo and
+# Mimir). What those backends need: docs/operations/existing-lgtm.md. Nothing LGTM is
+# deployed; the collector and Grafana point at the URLs below, and Muninn (replays) runs in
+# this chart. Replace the hosts with your Services (the defaults match the upstream
 # grafana/loki, grafana/tempo-distributed and grafana/mimir-distributed charts installed
 # in namespace `observability`).
 #
-#   helm install ouo deploy/helm/ouo -n ouo --create-namespace \
-#     -f deploy/helm/ouo/values-external-lgtm.yaml \
+#   helm install ouo11y oci://ghcr.io/ouo11y/charts/ouo11y -n ouo11y --create-namespace \
+#     -f values-external-lgtm.yaml \
 #     --set projects[0].id=web-store --set projects[0].token=pt_$(openssl rand -hex 16) \
-#     --set muninn.ingestToken=<Muninn auth.ingest_token> \
+#     --set muninn.ingestToken=mit_$(openssl rand -hex 16) \
+#     --set muninn.readToken=mrt_$(openssl rand -hex 16) \
+#     --set muninn.adminToken=mat_$(openssl rand -hex 16) \
 #     --set grafana.adminPassword=$(openssl rand -base64 18)
 
 lgtm:
@@ -32,9 +35,8 @@ lgtm:
 projects: []
 #  - id: web-store
 #    token: pt_live_...
-muninn:
-  endpoint: http://muninn.muninn.svc:3400   # Muninn is not deployed by this chart
-  ingestToken: ""    # --set muninn.ingestToken=mit_...  or muninn.existingSecret
+# Muninn: the chart's defaults (one replica on a filesystem volume). Tokens with --set or
+# muninn.existingSecret. An existing Muninn instead: muninn.enabled=false, muninn.endpoint.
 
 # Images: the chart's defaults (values.yaml, the release this chart version ships with);
 # pin <component>.image.tag only for a private mirror or a deliberate hold-back.

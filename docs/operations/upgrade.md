@@ -85,26 +85,29 @@ any more: upgrade them to keep replay.
 
 ## 3. Helm path
 
-The chart is published as `oci://ghcr.io/ouo11y/charts/ouo` (private: `helm registry login`
-first, `docs/releasing.md` section 7); a checkout of the chart tag works the same with no login
-(use `deploy/helm/ouo` and drop `--version` below). The package leaves out the example values
+The chart is published as `oci://ghcr.io/ouo11y/charts/ouo11y` (public, no login;
+[ADR-0029](../adr/0029-helm-chart-ouo11y.md)); a checkout of the chart tag works the same
+(use `deploy/helm/ouo11y` and drop `--version` below). Chart `ouo` 0.2.0 has no in-place upgrade
+to `ouo11y`: install `ouo11y` as a new release. The package leaves out the example values
 files (`values-kind.yaml`, `values-external-lgtm.yaml`, `values-ha-example.yaml`, excluded by
-`.helmignore`): take them from the tag. The chart deploys the collector, Grafana and, with
-`lgtm.mode: bundled`, Loki, Tempo and Mimir. It does not deploy Muninn yet (checklist N118):
-upgrade Muninn first, by its own deployment, then the chart.
+`.helmignore`): take them from the tag. The chart deploys the collector, Muninn, Grafana and, with
+`lgtm.mode: bundled`, Loki, Tempo and Mimir. One `helm upgrade` moves them together; to keep
+the order of section 1 (Muninn before the collector), bump `muninn.image.tag` in one upgrade and
+`collector.image.tag` in the next.
 
 ```bash
-helm diff upgrade ouo oci://ghcr.io/ouo11y/charts/ouo --version <new chart> -n <namespace> -f my-values.yaml   # optional, helm-diff plugin
-helm upgrade ouo oci://ghcr.io/ouo11y/charts/ouo --version <new chart> -n <namespace> -f my-values.yaml \
-  --set collector.image.tag=<collector version> \
+helm diff upgrade ouo11y oci://ghcr.io/ouo11y/charts/ouo11y --version <new chart> -n <namespace> -f my-values.yaml   # optional, helm-diff plugin
+helm upgrade ouo11y oci://ghcr.io/ouo11y/charts/ouo11y --version <new chart> -n <namespace> -f my-values.yaml \
+  --set muninn.image.tag=<muninn version> --set collector.image.tag=<collector version> \
   --rollback-on-failure --timeout 10m     # Helm 4; Helm 3: --atomic
-kubectl -n <namespace> rollout status deploy/ouo-collector
-kubectl -n <namespace> rollout status deploy/ouo-grafana
+kubectl -n <namespace> rollout status deploy/ouo11y-muninn
+kubectl -n <namespace> rollout status deploy/ouo11y-collector
+kubectl -n <namespace> rollout status deploy/ouo11y-grafana
 ```
 
 - `--rollback-on-failure` (Helm 4; `--atomic` in Helm 3) rolls the release back automatically
   if a pod does not become ready.
-- Image tags default from `values.yaml` (`collector.image.tag`, `grafana.image.tag`); pin them
+- Image tags default from `values.yaml` (`collector.image.tag`, `muninn.image.tag`, `grafana.image.tag`); pin them
   in your values file so an `upgrade` with an unchanged chart does not move them.
 - Bundled LGTM (`lgtm.bundled`): Loki, Tempo and Mimir versions come from the chart; read their
   upstream upgrade notes when the chart bumps them. External LGTM (`values-external-lgtm.yaml`):

@@ -22,7 +22,7 @@ its in-process chunk cache until the cache turns over or Loki restarts (seen on 
 |---|---|---|
 | Compose (laptop, `ouo-env`) | `deploy/compose/.env` | `OUO_RETENTION_LOGS`, `OUO_RETENTION_TRACES`, `OUO_RETENTION_METRICS`, `OUO_RETENTION_REPLAYS`, `OUO_REPLAY_SWEEP_INTERVAL` |
 | VM install | `/opt/ouo/deploy/compose/.env`, or `install.sh --retention logs=720h,traces=336h,metrics=2160h,replays=720h` | the compose keys |
-| Helm | `values.yaml` | `retention.logs`, `retention.traces`, `retention.metrics`, `retention.projects`, `retention.loki.*` (bundled LGTM). The chart does not deploy Muninn (checklist N118): set its replay retention in Muninn's own config |
+| Helm | `values.yaml` | `retention.logs`, `retention.traces`, `retention.metrics`, `retention.projects`, `retention.loki.*` (bundled LGTM), `retention.replays`, `retention.sweepInterval` and `retention.projects.<id>.replays` (the chart's Muninn). With `muninn.enabled: false`, set replay retention in your Muninn's own config |
 
 Values are Go durations in hours (`720h`). Loki refuses a retention below `24h`. `0` keeps
 replays forever; Loki, Tempo and Mimir treat `0` as "no retention" too.

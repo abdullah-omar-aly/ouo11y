@@ -5,7 +5,7 @@
 # fresh Kubernetes cluster") and is the starting point for a real HA install.
 #
 # 1. Object storage: one S3 bucket (or GCS / Azure / MinIO) per backend. Replays live in
-#    Muninn (services/muninn, ADR-0019), deployed separately with its own bucket.
+#    Muninn (ADR-0019), which this chart runs on its own bucket (muninn.storage.s3 below).
 #
 # 2. Loki (chart grafana/loki, "simple scalable" or "distributed"):
 #      helm install loki grafana/loki -n observability -f loki-values.yaml
@@ -59,10 +59,15 @@
 #      store_gateway: { replicas: 3, zoneAwareReplication: { enabled: false } }
 #      nginx: { enabled: true }
 #
-# 5. ouo (this chart) against them:
-#      helm install ouo deploy/helm/ouo -n ouo --create-namespace -f values-ha-example.yaml \
+# 5. ouo11y (this chart) against them:
+#      kubectl -n ouo11y create secret generic ouo11y-muninn-tokens \
+#        --from-literal=ingest-token=mit_... --from-literal=read-token=mrt_... \
+#        --from-literal=admin-token=mat_... \
+#        --from-literal=s3-access-key-id=... --from-literal=s3-secret-access-key=...
+#      helm install ouo11y oci://ghcr.io/ouo11y/charts/ouo11y -n ouo11y --create-namespace \
+#        -f values-ha-example.yaml \
 #        --set projects[0].id=web-store --set projects[0].token=pt_... \
-#        --set muninn.ingestToken=mit_... --set grafana.adminPassword=...
+#        --set grafana.adminPassword=...
 
 lgtm:
   mode: external
@@ -73,7 +78,15 @@ lgtm:
     mimirUrl: http://mimir-nginx.observability.svc:80
 
 muninn:
-  endpoint: http://muninn.muninn.svc:3400
+  # Two replicas on one bucket; tokens from a Secret you create (keys in values.yaml).
+  existingSecret: ouo11y-muninn-tokens
+  replicas: 2
+  storage:
+    backend: s3
+    s3:
+      endpoint: s3.eu-central-1.amazonaws.com
+      bucket: acme-ouo11y-replays
+      region: eu-central-1
 
 # The collector is the public ingest: two replicas behind one Ingress host that routes
 # /api/* to the Sentry bridge 4320 and the OTLP paths to 4318. Each replica keeps its own

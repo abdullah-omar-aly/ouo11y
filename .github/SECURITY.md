@@ -25,7 +25,7 @@ ship as a patch release of that line.
 | Collector image | `ghcr.io/ouo11y/collector` | newest 0.x minor |
 | Muninn image | `ghcr.io/ouo11y/muninn` | newest 0.x minor |
 | Kit library | `@ouo11y/kit` | newest 0.x minor |
-| Helm chart | `oci://ghcr.io/ouo11y/charts/ouo` | newest 0.x minor |
+| Helm chart | `oci://ghcr.io/ouo11y/charts/ouo11y` | newest 0.x minor |
 
 Which versions work together: [`docs/compatibility.md`](../docs/compatibility.md).
 

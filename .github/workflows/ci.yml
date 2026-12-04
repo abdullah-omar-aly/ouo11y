@@ -469,4 +469,4 @@ jobs:
         with:
           version: v4.3.0
       - name: helm lint
-        run: helm lint deploy/helm/ouo
+        run: helm lint deploy/helm/ouo11y

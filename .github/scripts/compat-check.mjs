@@ -105,7 +105,7 @@ for (const src of Object.keys(code)) {
 }
 
 // 3. Helm chart defaults point at tagged images: every ghcr.io/ouo11y/<image> the chart names.
-const values = read("deploy/helm/ouo/values.yaml");
+const values = read("deploy/helm/ouo11y/values.yaml");
 let tags = [];
 try {
   tags = execFileSync("git", ["tag", "--list"], { encoding: "utf8" }).split("\n");
@@ -115,7 +115,7 @@ try {
 for (const m of values.matchAll(/repository: ghcr\.io\/ouo11y\/([\w-]+)\s*\n\s*tag: "?([^"\s]+)"?/g)) {
   const [, image, tag] = m;
   if (tags.length && !tags.includes(`${image}-v${tag}`)) {
-    fail(`deploy/helm/ouo/values.yaml defaults ${image} to ${tag} but tag ${image}-v${tag} does not exist`);
+    fail(`deploy/helm/ouo11y/values.yaml defaults ${image} to ${tag} but tag ${image}-v${tag} does not exist`);
   }
 }
 

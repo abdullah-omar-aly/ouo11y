@@ -23,7 +23,8 @@ spec:
         checksum/projects: {{ include (print $.Template.BasePath "/collector/secret-projects.yaml") . | sha256sum }}
         {{- end }}
         {{- if not .Values.muninn.existingSecret }}
-        checksum/muninn: {{ include (print $.Template.BasePath "/collector/secret-muninn.yaml") . | sha256sum }}
+        # Only the ingest token reaches the collector: rotating Muninn's other keys leaves it alone.
+        checksum/muninn-ingest: {{ .Values.muninn.ingestToken | sha256sum }}
         {{- end }}
         {{- with .Values.collector.podAnnotations }}
         {{- toYaml . | nindent 8 }}

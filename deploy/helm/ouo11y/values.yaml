@@ -1,4 +1,4 @@
-# Default values for the ouo chart.
+# Default values for the ouo11y chart (ADR-0029).
 # Every image is pinned here and can be overridden with --set <component>.image.tag=...
 # See README.md for the install paths and values-kind.yaml / values-external-lgtm.yaml /
 # values-ha-example.yaml for complete examples.
@@ -31,40 +31,113 @@ projects: []
 #    token: pt_live_9f3c...
 
 # -----------------------------------------------------------------------------
-# Muninn, the replay store (ADR-0019, docs/specs/muninn.md). This chart does not deploy
-# Muninn: run it next to the chart (services/muninn) and point the collector at it. The
-# collector sends replay chunks (OTLP logs, scope ouo.replay) to <endpoint>/otlp/v1/logs
-# with `Authorization: Bearer <ingestToken>` and `X-Scope-OrgID: <tenant>`.
+# Muninn, the replay and debug-file store (ADR-0019, ADR-0026, docs/specs/muninn.md).
+# enabled: the chart runs it as <release>-muninn on port 3400, and the collector sends
+# replay chunks (OTLP logs, scope ouo.replay) to it. Disabled: run Muninn yourself and set
+# `endpoint`. The tokens go into the Secret <release>-muninn (keys ingest-token,
+# read-token, admin-token, upload-token-<project>, s3-access-key-id, s3-secret-access-key)
+# unless existingSecret is set. The keys only Muninn reads are skipped when it is disabled.
 # -----------------------------------------------------------------------------
 muninn:
-  # Muninn base URL as seen from the collector pod, e.g. http://muninn.muninn.svc:3400.
-  # Required while collector.enabled.
+  enabled: true
+  image:
+    repository: ghcr.io/ouo11y/muninn
+    tag: "0.2.0"
+    pullPolicy: IfNotPresent
+  # Muninn base URL as seen from the collector pod when muninn.enabled is false, e.g.
+  # http://muninn.muninn.svc:3400. Ignored when the chart runs Muninn.
   endpoint: ""
-  # Muninn's auth.ingest_token. Rendered into the Secret <release>-collector-muninn
-  # (key `ingest-token`) unless existingSecret is set.
+  # Muninn expands the tokens into its YAML config as text, so keep them to [A-Za-z0-9_-]
+  # (the mit_/mrt_/mat_/ut_ + hex form): a space, `#`, `:` or a leading `*&!@` breaks it.
+  # SECRET. auth.ingest_token: the collector's exporter sends it. Required.
   ingestToken: ""
-  # Pre-created Secret with key `ingest-token`. When set, ingestToken is ignored.
+  # SECRET. auth.read_token: your plugin backend (ouo-go) reads with it. Empty: reads answer 401.
+  readToken: ""
+  # SECRET. auth.admin_token: for ouo-erase only (project delete, audit records), never in
+  # a plugin backend. Empty: those routes answer 401.
+  adminToken: ""
+  # Pre-created Secret with the keys listed above. When set, the token values here are ignored.
   existingSecret: ""
-  # X-Scope-OrgID sent to Muninn: one tenant per collector (COL-9).
+  # X-Scope-OrgID the collector sends. The chart's Muninn runs with multitenancy off and
+  # stores everything under tenant `anonymous`.
   tenant: anonymous
+  # Debug-file upload tokens, one per project (ADR-0026): SECRET CI tokens that open only
+  # PUT /api/v1/projects/<project>/debug-files/*. With existingSecret, list the projects
+  # here and put each token under the key upload-token-<project>.
+  uploadTokens: []
+  #  - project: web-store
+  #    token: ut_...
+  storage:
+    # filesystem: one replica on a PersistentVolumeClaim. s3: any S3 API, several replicas.
+    backend: filesystem
+    # Keys go under [<prefix>/]muninn/, debug-files/ and audit/.
+    prefix: ""
+    filesystem:
+      persistence:
+        existingClaim: ""
+        storageClass: ""
+        accessModes: [ReadWriteOnce]
+        size: 20Gi
+        annotations: {}
+    s3:
+      endpoint: ""          # host[:port], no scheme, e.g. s3.eu-central-1.amazonaws.com
+      bucket: ""
+      region: ""
+      insecure: false       # true: plain HTTP (an in-cluster MinIO)
+      accessKeyId: ""       # SECRET
+      secretAccessKey: ""   # SECRET
+  # More than 1 needs storage.backend s3.
+  replicas: 1
+  telemetry:
+    # Id of an entry in `projects`: Muninn sends its own traces, logs and metrics through the
+    # collector as that project. Empty: Muninn's telemetry is off (OTEL_SDK_DISABLED).
+    project: ""
+  # Merged over the generated config.yaml (limits, tombstone_ttl, stream_idle_timeout,
+  # debug_files.max_bytes, debug_files.retention; services/muninn/config.example.yaml).
+  extraConfig: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits: {}
+  podAnnotations: {}
+  podLabels: {}
+  # The image runs as distroless `nonroot` (65532); fsGroup lets it write the volume.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
 
 # -----------------------------------------------------------------------------
 # Retention per signal (roadmap 8b, docs/operations/data-lifecycle.md): this one entry
 # renders Loki's retention_period, Tempo's block_retention, Mimir's
-# compactor_blocks_retention_period (bundled LGTM). Replay retention is Muninn's own
-# config. Go durations in hours; Loki needs at least 24h. With lgtm.mode external, set
-# the same values in your Loki / Tempo / Mimir charts (the doc lists the keys).
+# compactor_blocks_retention_period (bundled LGTM), and Muninn's replay retention. Go
+# durations in hours; Loki needs at least 24h. With lgtm.mode external, set the same
+# values in your Loki / Tempo / Mimir charts (the doc lists the keys).
 # -----------------------------------------------------------------------------
 retention:
   logs: 720h
   traces: 336h
   metrics: 2160h
+  # Muninn's retention.default and retention.sweep_interval (the chart's Muninn).
+  replays: 720h
+  sweepInterval: 1h
   # Per-project overrides keyed by project id: `logs` becomes a Loki retention_stream on
-  # the ouo_project_id label (bundled Loki).
+  # the ouo_project_id label (bundled Loki), `replays` Muninn's retention.per_project.
   # Tempo and Mimir are single-tenant here: traces and metrics have no per-project TTL.
   projects: {}
   #  ttltest:
   #    logs: 24h
+  #    replays: 24h
   # Bundled Loki's deletion timings: a delete request can be cancelled for
   # deleteCancelPeriod before the compactor applies it; deleted chunks go after
   # retentionDeleteDelay.
@@ -88,7 +161,7 @@ collector:
   enabled: true
   image:
     repository: ghcr.io/ouo11y/collector
-    tag: "0.5.0"
+    tag: "0.7.0"
     pullPolicy: IfNotPresent
   replicas: 1
   # Pre-created Secret with key `projects.htpasswd` (htpasswd lines, {SHA} or apr1,
@@ -116,7 +189,7 @@ collector:
       accessModes: [ReadWriteOnce]
       size: 4Gi
   # Sentry SDK bridge (ADR-0008, docs/specs/sentry-bridge.md) on 4320: apps change only
-  # their DSN host. Its video replay chunks are dropped (debug exporter) until Muninn takes them.
+  # their DSN host. Its replays go to Muninn like every other replay (replay_wire: muninn).
   sentry:
     projectId: "1"
     publicKey: publickey0000000000000000000000

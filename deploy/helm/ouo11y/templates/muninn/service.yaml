@@ -1,0 +1,20 @@
+{{- if .Values.muninn.enabled }}
+# Cluster-internal only. The collector writes here, plugin backends and ouo-erase read and
+# delete here. Of Muninn's routes only PUT /api/v1/projects/*/debug-files/* may be
+# published (Muninn spec 13.6): do that with your own ingress or gateway (README.md).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ouo.muninn.fullname" . }}
+  labels:
+    {{- include "ouo.labels" (dict "root" . "component" "muninn") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ouo.selectorLabels" (dict "root" . "component" "muninn") | nindent 4 }}
+  ports:
+    - name: http
+      port: 3400
+      targetPort: http
+      protocol: TCP
+{{- end }}

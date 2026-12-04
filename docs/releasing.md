@@ -15,8 +15,8 @@ Three rules from the founder hold for everything below:
   push a tag, publish a package or change a visibility.
 - **Everything published stays private until a stable version**, except where the founder
   decided otherwise: the SDK npm packages are public on npmjs.org (2026-10-24, Apache-2.0) and
-  the server images on ghcr.io (2026-10-31, for the pilots). Still
-  private: the Helm chart package and the `ouo11y-ios` mirror. Going public is a separate
+  the server images on ghcr.io (2026-10-31, for the pilots), and the Helm chart `ouo11y`
+  (2026-12-04, [ADR-0029](adr/0029-helm-chart-ouo11y.md)). Still private: the `ouo11y-ios` mirror. Going public is a separate
   founder decision per channel.
 - Tags and published versions are permanent. A broken release is fixed by the next patch, never
   by moving or deleting a tag.
@@ -36,7 +36,7 @@ last released) with the settings in
 | `ios` | `sdk/ios` | `version.txt` | `ios-v<semver>` | mirror `ouo11y/ouo11y-ios`, tag `<semver>` (SwiftPM `ouo11y-ios`) | `release-ios.yml` |
 | `collector` | `collector` | `builder.yaml` `dist.version` | `collector-v<semver>` | `ghcr.io/ouo11y/collector` | `release-images.yml` |
 | `muninn` | `services/muninn` | none: the tag is the version | `muninn-v<semver>` | `ghcr.io/ouo11y/muninn` | `release-images.yml` |
-| `chart` | `deploy/helm/ouo` | `Chart.yaml` `version` | `chart-v<semver>` | `oci://ghcr.io/ouo11y/charts/ouo` | `release-chart.yml` |
+| `chart` | `deploy/helm/ouo11y` | `Chart.yaml` `version` | `chart-v<semver>` | `oci://ghcr.io/ouo11y/charts/ouo11y` | `release-chart.yml` |
 
 Every publish workflow refuses a tag whose version differs from the version field, and every
 one can be rehearsed (section 6). Each except `release-ios` (its release is the mirror's tag)
@@ -72,7 +72,7 @@ After `1.0.0` the usual rules apply (major for breaking). Component-specific rul
   data: minor bump while 0.x and an upgrade note in [`operations/upgrade.md`](operations/upgrade.md).
 - **SDKs:** an SDK release that needs a newer collector or Muninn bumps the SDK minor and adds
   its line to [`compatibility.md`](compatibility.md) with the minimum versions.
-- **chart:** `version` bumps on any change under `deploy/helm/ouo`; `appVersion` follows the
+- **chart:** `version` bumps on any change under `deploy/helm/ouo11y`; `appVersion` follows the
   collector image the chart defaults to. The chart never defaults to an image that is not tagged
   (checked by `compat-check.mjs`).
 
@@ -158,9 +158,8 @@ After the tag:
 5. [ ] The `release-<x>` run is green; its summary lists what was published, checksums and digest.
 6. [ ] The `release-please` run relabelled the release PR `autorelease: tagged`.
 7. [ ] First publish of an image or chart package only: GitHub > Packages > the package >
-   Package settings: link it to `ouo11y/ouo11y`. It starts **private**: a chart stays so (grant
-   Read to whoever already has chart access); a new image package waits for the founder to
-   make it public like the others (section 7).
+   Package settings: link it to `ouo11y/ouo11y`. It starts **private**: the founder makes it
+   public like the others (section 7), the chart `charts/ouo11y` included.
 8. [ ] Images: `docker buildx imagetools inspect ghcr.io/ouo11y/<image>:<version>` shows
    `linux/amd64` and `linux/arm64`.
 9. [ ] Images: pins that should follow the new version (chart defaults, `deploy/compose/.env.example`,
@@ -226,16 +225,12 @@ can run the stack on their own infra. Pulling an image needs no login and no tok
 - `denied` (HTTP 403) on an image pull: Docker still sends an old ghcr.io login whose token
   expired or was revoked. `docker logout ghcr.io` (with `sudo` where root pulls, as on the VM).
 - Kubernetes: no pull secret for the images; `imagePullSecrets` stays for a private mirror
-  (`deploy/helm/ouo/README.md`, "Pull access").
-- The Helm chart package (`oci://ghcr.io/ouo11y/charts/ouo`, once published) stays private.
-  Installing from a checkout (`helm install ouo deploy/helm/ouo`) needs no login; pulling the
-  package does, with a **classic** personal access token that has only **`read:packages`**
-  (fine-grained tokens do not work with ghcr.io), and Read granted by the founder in Package
-  settings > Manage access:
-
-```bash
-echo $GHCR_TOKEN | helm registry login ghcr.io -u <github-user> --password-stdin
-```
+  (`deploy/helm/ouo11y/README.md`, "Pull access").
+- The Helm chart `oci://ghcr.io/ouo11y/charts/ouo11y` is **public** (founder decision
+  2026-12-04, [ADR-0029](adr/0029-helm-chart-ouo11y.md)): `helm install ouo11y
+  oci://ghcr.io/ouo11y/charts/ouo11y --version <chart>` needs no login. ghcr.io creates the
+  package private on its first push; the founder then sets it public once (section 6, step 7).
+  The old package `charts/ouo` (chart 0.2.0) was deleted on 2026-12-04.
 - **SDK npm packages** are public on npmjs.org (founder decision 2026-10-24, Apache-2.0):
   `npm install @ouo11y/browser`, `npm install @ouo11y/react-native` or `npm install @ouo11y/kit`, no login. The 0.2.0
   copies published to GitHub Packages on 2026-10-23 stay there, private, and get no new versions.
@@ -251,7 +246,7 @@ and variables.
 | `RELEASE_PLEASE_TOKEN` secret (recommended) | release PRs that trigger `ci` and `release-check` | Fine-grained PAT, resource owner `ouo11y`, repository `ouo11y/ouo11y` only, permissions Contents, Pull requests, Issues: read and write; expiry at most 1 year. The org must allow fine-grained PATs (Organization settings > Personal access tokens). |
 | npm org `ouo11y` + trusted publisher | `release-npm.yml` | Org claimed 2026-10-23; keep 2FA on for every member. No token: (1) the founder publishes each package's first version by hand once (npm only lets you set a trusted publisher on a package that exists); (2) on each package, npmjs.com > Settings > Trusted publisher > GitHub Actions: organization `ouo11y`, repository `ouo11y`, workflow `release-npm.yml`; (3) then every tag publishes from a GitHub-hosted runner (npm refuses self-hosted ones). Still to claim: the lookalike `ouolly` (ADR-0009). |
 | `OUO_IOS_DEPLOY_KEY` secret | `release-ios.yml` | `ssh-keygen -t ed25519 -C ouo11y-ios-deploy -f ouo_ios_deploy -N ""`; add `ouo_ios_deploy.pub` as a deploy key **with write access** on `github.com/ouo11y/ouo11y-ios` (Settings > Deploy keys); paste the private file as the secret; delete both local files. The mirror exists (private) with a README on branch `about`; the first push creates `main`; then make `main` the default branch and delete `about`. |
-| Organization settings > Packages: allow members / Actions to create packages | first image or chart push | Already done for the 0.3.0 images; the first `chart-v*` push creates `charts/ouo` the same way. |
+| Organization settings > Packages: allow members / Actions to create packages | first image or chart push | Already done for the 0.3.0 images; the next `chart-v*` push creates `charts/ouo11y` the same way. |
 | Renovate GitHub App | `.github/renovate.json5` | Install "Renovate" (Mend) from the GitHub Marketplace on the `ouo11y` org, repository `ouo11y/ouo11y` only. The config already exists, so there is no onboarding PR; expect the "Dependency Dashboard" issue and, on the first Monday, the digest-pinning PRs. |
 | Security contact | `.github/SECURITY.md` | security@ouo11y.com (founder, 2026-11-15). |
 
@@ -288,7 +283,7 @@ times: [github-hosted.md](../project/kb/ci/runners/github-hosted.md).
 | ios | `sh sdk/ios/test.sh` and, on a Mac with Xcode, `(cd sdk/ios && swift build)` |
 | muninn | `(cd services/muninn && go vet ./... && go test ./...)` |
 | collector | `(cd collector && builder --config builder.yaml && ./dist/ouo-collector --version)` |
-| chart | `helm lint deploy/helm/ouo` |
+| chart | `helm lint deploy/helm/ouo11y` |
 | matrix | `node .github/scripts/compat-check.mjs` |
 | workflows | `actionlint` (`brew install actionlint`) |
 | vulnerabilities | `govulncheck ./...` per module, `npm audit --omit=dev --audit-level=high` |

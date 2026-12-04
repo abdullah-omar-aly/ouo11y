@@ -159,7 +159,7 @@ data:
         {{- include "ouo.tenantHeaders" . | nindent 8 }}
       # Muninn's OTLP/HTTP logs endpoint with the stock exporter.
       otlp_http/muninn:
-        logs_endpoint: {{ .Values.muninn.endpoint | trimSuffix "/" }}/otlp/v1/logs
+        logs_endpoint: {{ include "ouo.muninnUrl" . }}/otlp/v1/logs
         compression: none   # COL-10: chunk bodies are already compressed
         timeout: 30s
         tls:

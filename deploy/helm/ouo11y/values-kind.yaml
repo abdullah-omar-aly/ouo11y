@@ -1,0 +1,57 @@
+# Values for a local kind cluster: the released images, the bundled LGTM and Muninn on a
+# filesystem volume.
+#
+#   kind create cluster --name ouo11y
+#   helm install ouo11y deploy/helm/ouo11y -f deploy/helm/ouo11y/values-kind.yaml
+#   kubectl port-forward svc/ouo11y-collector 4318:4318 &   # OTLP/HTTP
+#   kubectl port-forward svc/ouo11y-muninn 3400:3400 &      # Muninn reads (read token below)
+#   kubectl port-forward svc/ouo11y-grafana 13000:3000 &
+#
+# To test a collector built from this checkout instead:
+#   docker build -t ouo/collector:dev collector && kind load docker-image ouo/collector:dev --name ouo11y
+#   helm install ... --set collector.image.repository=ouo/collector,collector.image.tag=dev
+#
+# Development tokens shared by the local stack (deploy/compose/.env.example). They are public
+# knowledge; never use them outside a laptop.
+projects:
+  - id: demo
+    token: pt_dev_demo_0000000000000000
+muninn:
+  ingestToken: mit_dev_0000000000000000
+  readToken: mrt_dev_0000000000000000
+  adminToken: mat_dev_0000000000000000
+  uploadTokens:
+    - project: demo
+      token: ut_dev_demo_0000000000000000
+  storage:
+    filesystem:
+      persistence: { size: 2Gi }
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+
+collector:
+  allowedOrigins:
+    - "http://localhost:*"
+    - "http://127.0.0.1:*"
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+
+grafana:
+  adminPassword: testing567
+  persistence:
+    size: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+
+lgtm:
+  mode: bundled
+  bundled:
+    loki:
+      persistence: { size: 2Gi }
+      resources: { requests: { cpu: 50m, memory: 128Mi } }
+    tempo:
+      persistence: { size: 2Gi }
+      resources: { requests: { cpu: 50m, memory: 192Mi } }
+    mimir:
+      persistence: { size: 2Gi }
+      resources: { requests: { cpu: 50m, memory: 256Mi } }

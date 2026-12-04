@@ -1,0 +1,13 @@
+{{- if .Values.muninn.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ouo.muninn.fullname" . }}
+  labels:
+    {{- include "ouo.labels" (dict "root" . "component" "muninn") | nindent 4 }}
+data:
+  # Every key and its default: services/muninn/config.example.yaml. Secrets are
+  # environment references, filled from the Secret {{ include "ouo.muninn.secretName" . }}.
+  config.yaml: |
+    {{- include "ouo.muninnConfig" . | nindent 4 }}
+{{- end }}

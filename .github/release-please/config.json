@@ -63,7 +63,7 @@
       "release-type": "go",
       "component": "muninn"
     },
-    "deploy/helm/ouo": {
+    "deploy/helm/ouo11y": {
       "release-type": "go",
       "component": "chart",
       "extra-files": [

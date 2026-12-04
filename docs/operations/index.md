@@ -1,7 +1,7 @@
 # Operations
 
 Operator-facing procedures. Install guides live next to the deployment files
-(`deploy/README.md`, `deploy/helm/ouo/README.md`, `deploy/vm/`).
+(`deploy/README.md`, `deploy/helm/ouo11y/README.md`, `deploy/vm/`).
 
 | File | Content |
 |---|---|

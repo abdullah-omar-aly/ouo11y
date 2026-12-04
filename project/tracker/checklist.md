@@ -117,8 +117,9 @@ Every SDK follows the client SDK spec and the golden rule (the app never pays fo
 
 ## 7. Platform and operations
 
-- [ ] N118 Helm deploys Muninn (today the chart needs an external `muninn.endpoint` and an ingest token after GC1), with the collector's replay queue on a StatefulSet volume instead of an `emptyDir`; then release chart 0.3.0 (PR [#161](https://github.com/ouo11y/ouo11y/pull/161), regenerate after GC1).
+- [x] N118 [2026-12-04] Helm deploys Muninn: the chart is renamed `ouo11y` and public ([ADR-0029](../../docs/adr/0029-helm-chart-ouo11y.md)), runs Muninn on a PVC or S3 and points the collector at it; collector default 0.7.0. #161 (chart 0.3.0 of `ouo`) closed; release-please opens chart 0.3.0 of `ouo11y`. The replay-queue part moved to N120.
 - [ ] N119 Re-verify on the Muninn stack what the operations pages last verified through rum-api (GC7): the existing-LGTM run (`docs/operations/existing-lgtm.md` section 9), a user erasure followed through Loki compaction and `tempo-cli redact`, S3 lifecycle rules on Muninn's tags (`data-lifecycle.md` section 6), an upgrade across two Muninn releases (`upgrade.md` section 7), and the bridge's replays in Muninn checked by `examples/sentry-mobile/scripts/verify-bridge.py` (it reads only Loki and Tempo today).
+- [ ] N120 Helm: the collector's replay queue survives a pod restart by default (today an `emptyDir` unless `collector.replayQueue.persistence.enabled`, and one RWO claim cannot serve several replicas): a StatefulSet with a volume per pod, or document the trade-off.
 - [ ] N29 Helm collector config authenticates with `basicauth/server` directly (no `ouoauth` counter, no `ouoratelimit` middleware) and has no `internal` project for the platform's own telemetry.
 - [ ] N14 Token rotation: basicauth cannot overlap tokens while ADR-0007 promises an overlap. Deferred by the founder 2026-10-17.
 - [ ] N27 `ouo-env`: every env builds the collector as `ouo/collector`, so one env's build re-tags another's image; give it a per-env name.

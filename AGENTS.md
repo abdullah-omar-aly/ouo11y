@@ -9,7 +9,7 @@ ouo11y ("ouo" for short) is an OpenTelemetry-native Real User Monitoring platfor
 ## Names and repos ([ADR-0009](docs/adr-archive/0009-org-and-product-naming.md))
 
 - Published identifiers say `ouo11y`, lowercase: `@ouo11y/browser`, `@ouo11y/react-native`, `@ouo11y/kit`, images `ghcr.io/ouo11y/{collector,muninn}`, Go modules `github.com/ouo11y/ouo11y/...`, SwiftPM package `ouo11y-ios`.
-- Code keeps the short name `ouo`: the `ouo.` attribute prefix, the `ouosentry` / `ouoratelimit` components, the Swift modules `OuoReplay` / `OuoReplayCore`, `OUO_*` variables, `ouo-env`, the Helm chart `ouo`. Do not rename these.
+- Code keeps the short name `ouo`: the `ouo.` attribute prefix, the `ouosentry` / `ouoratelimit` components, the Swift modules `OuoReplay` / `OuoReplayCore`, `OUO_*` variables, `ouo-env`, the Helm chart's template helpers and labels. Do not rename these. The chart itself is `ouo11y` ([ADR-0029](docs/adr/0029-helm-chart-ouo11y.md)).
 - Three repos: `ouo11y/ouo11y` (this one, the product), `ouo11y/ouo11y-ios` (read-only mirror of `sdk/ios`, written only by `release-ios.yml`), `ouo11y/company` (always private).
 - Business material (pricing, product plan, go-to-market, prospects, pitch kit, contracts, client notes) goes to `ouo11y/company` only, never here, not even in a summary, report or commit message: this repo may be open-sourced, and its history was purged of business material on 2026-10-18 (checklist N21). An engineering file states a business reason in one line and does not link to `company`.
 

@@ -1,12 +1,12 @@
 apiVersion: v2
-name: ouo
+name: ouo11y
 description: >-
   OpenTelemetry-native Real User Monitoring: the ouo collector (the only public ingest,
-  project tokens, replay chunks to Muninn, Sentry bridge), Grafana, and optionally a bundled
-  single-binary Loki, Tempo and Mimir.
+  project tokens, Sentry bridge), Muninn (replays, debug files, erasure records), Grafana,
+  and optionally a bundled single-binary Loki, Tempo and Mimir.
 type: application
 version: 0.2.0 # x-release-please-version
-appVersion: "0.6.0"
+appVersion: "0.7.0" # the default collector
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/ouo11y/ouo11y
 sources:
@@ -19,4 +19,4 @@ keywords:
 maintainers:
   - name: ouo
 annotations:
-  ouo.dev/adr: "0007"
+  ouo.dev/adr: "0029"

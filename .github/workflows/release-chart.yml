@@ -1,10 +1,11 @@
-# Publishes the Helm chart `ouo` as an OCI artifact when the founder pushes a chart tag:
-#   chart-v0.1.1 -> oci://ghcr.io/ouo11y/charts/ouo:0.1.1
-#                   (helm install ouo oci://ghcr.io/ouo11y/charts/ouo --version 0.1.1)
-# The tag must equal `version` in deploy/helm/ouo/Chart.yaml (the release PR bumps it), and
+# Publishes the Helm chart `ouo11y` as an OCI artifact when the founder pushes a chart tag:
+#   chart-v0.3.0 -> oci://ghcr.io/ouo11y/charts/ouo11y:0.3.0
+#                   (helm install ouo11y oci://ghcr.io/ouo11y/charts/ouo11y --version 0.3.0)
+# The tag must equal `version` in deploy/helm/ouo11y/Chart.yaml (the release PR bumps it), and
 # every image the chart defaults to must already be tagged (compat-check.mjs).
-# Also creates a GitHub release with the packaged chart and SHA256SUMS. The package is created
-# private (the images are public); pulls need `helm registry login ghcr.io` (docs/releasing.md).
+# Also creates a GitHub release with the packaged chart and SHA256SUMS. The package is public
+# (ADR-0029): ghcr creates a new package private, so the founder makes `charts/ouo11y` public
+# once after its first push (docs/releasing.md, "Pull access"); pulls need no login.
 # Build provenance is attested in the registry when the repository is public.
 #
 # Dry run (lint, template, package; pushes nothing, keeps the .tgz as a run artifact):
@@ -40,7 +41,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CHART_DIR: deploy/helm/ouo
+  CHART_DIR: deploy/helm/ouo11y
   OCI_REPO: oci://ghcr.io/ouo11y/charts
 
 jobs:
@@ -109,10 +110,10 @@ jobs:
         run: |
           helm lint "$CHART_DIR"
           # Default values refuse to render without credentials; the kind values supply test ones.
-          helm template ouo "$CHART_DIR" -f "$CHART_DIR/values-kind.yaml" > /dev/null
+          helm template ouo11y "$CHART_DIR" -f "$CHART_DIR/values-kind.yaml" > /dev/null
           mkdir -p out
           helm package "$CHART_DIR" --destination out
-          test -f "out/ouo-$VERSION.tgz"
+          test -f "out/ouo11y-$VERSION.tgz"
           (cd out && sha256sum ./*.tgz > SHA256SUMS && cat SHA256SUMS)
 
       - name: Push to ghcr.io
@@ -124,7 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GH_ACTOR" --password-stdin
-          helm push "out/ouo-$VERSION.tgz" "$OCI_REPO" 2>&1 | tee push.log
+          helm push "out/ouo11y-$VERSION.tgz" "$OCI_REPO" 2>&1 | tee push.log
           digest=$(awk '/^Digest:/ { print $2 }' push.log)
           test -n "$digest" || { echo "::error::no digest in helm push output"; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
@@ -133,7 +134,7 @@ jobs:
         if: env.DRY_RUN != 'true' && env.REPO_PUBLIC == 'true'
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
-          subject-name: ghcr.io/ouo11y/charts/ouo
+          subject-name: ghcr.io/ouo11y/charts/ouo11y
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
@@ -145,11 +146,10 @@ jobs:
         run: |
           app=$(awk '$1 == "appVersion:" { gsub(/"/, "", $2); print $2; exit }' "$CHART_DIR/Chart.yaml")
           {
-            echo "Helm chart \`ouo\` $VERSION (appVersion $app)."
+            echo "Helm chart \`ouo11y\` $VERSION (appVersion $app)."
             echo
             echo '```sh'
-            echo "helm registry login ghcr.io"
-            echo "helm install ouo $OCI_REPO/ouo --version $VERSION"
+            echo "helm install ouo11y $OCI_REPO/ouo11y --version $VERSION"
             echo '```'
             echo
             if [ -n "$DIGEST" ]; then echo "Digest: \`$DIGEST\`"; echo; fi
@@ -162,7 +162,7 @@ jobs:
             .github/scripts/changelog-section.sh "$CHART_DIR/CHANGELOG.md" "$VERSION"
           } > release-notes.md
           {
-            if [ "$DRY_RUN" = true ]; then echo "## Dry run of chart $VERSION: nothing pushed"; else echo "## Pushed $OCI_REPO/ouo:$VERSION"; fi
+            if [ "$DRY_RUN" = true ]; then echo "## Dry run of chart $VERSION: nothing pushed"; else echo "## Pushed $OCI_REPO/ouo11y:$VERSION"; fi
             echo
             echo "GitHub release marked Latest: $LATEST (newest final chart only, docs/releasing.md section 1)"
             echo
@@ -178,7 +178,7 @@ jobs:
           PRERELEASE: ${{ steps.ver.outputs.prerelease }}
           LATEST: ${{ steps.ver.outputs.latest }}
         run: |
-          set -- --verify-tag "--latest=$LATEST" --title "chart ouo $VERSION" --notes-file release-notes.md
+          set -- --verify-tag "--latest=$LATEST" --title "chart ouo11y $VERSION" --notes-file release-notes.md
           [ "$PRERELEASE" = true ] && set -- "$@" --prerelease
           gh release create "$TAG" "$@" out/*.tgz out/SHA256SUMS
 
@@ -186,6 +186,6 @@ jobs:
         if: env.DRY_RUN == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: chart-ouo-${{ steps.ver.outputs.version }}
+          name: chart-ouo11y-${{ steps.ver.outputs.version }}
           path: out/
           retention-days: 7

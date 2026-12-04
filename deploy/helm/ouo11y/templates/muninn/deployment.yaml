@@ -1,0 +1,140 @@
+{{- if .Values.muninn.enabled }}
+{{- $m := .Values.muninn }}
+{{- $fs := eq $m.storage.backend "filesystem" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ouo.muninn.fullname" . }}
+  labels:
+    {{- include "ouo.labels" (dict "root" . "component" "muninn") | nindent 4 }}
+spec:
+  replicas: {{ $m.replicas }}
+  {{- if $fs }}
+  # One pod owns the ReadWriteOnce volume: stop the old one before the new one starts.
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "ouo.selectorLabels" (dict "root" . "component" "muninn") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ouo.selectorLabels" (dict "root" . "component" "muninn") | nindent 8 }}
+        {{- with $m.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/muninn/configmap.yaml") . | sha256sum }}
+        {{- if not $m.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/muninn/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with $m.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $m.podSecurityContext | nindent 8 }}
+      containers:
+        - name: muninn
+          image: {{ include "ouo.image" $m.image }}
+          imagePullPolicy: {{ $m.image.pullPolicy }}
+          args: ["-config.file=/etc/muninn/config.yaml", "-config.expand-env=true"]
+          securityContext:
+            {{- toYaml $m.containerSecurityContext | nindent 12 }}
+          env:
+            - name: MUNINN_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ include "ouo.muninn.secretName" . }}, key: ingest-token }
+            - name: MUNINN_READ_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ include "ouo.muninn.secretName" . }}, key: read-token, optional: true }
+            - name: MUNINN_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: { name: {{ include "ouo.muninn.secretName" . }}, key: admin-token, optional: true }
+            {{- range $m.uploadTokens }}
+            - name: MUNINN_UPLOAD_TOKEN_{{ include "ouo.envSuffix" .project }}
+              valueFrom:
+                secretKeyRef: { name: {{ include "ouo.muninn.secretName" $ }}, key: upload-token-{{ .project }} }
+            {{- end }}
+            {{- if not $fs }}
+            - name: MUNINN_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "ouo.muninn.secretName" . }}, key: s3-access-key-id, optional: true }
+            - name: MUNINN_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "ouo.muninn.secretName" . }}, key: s3-secret-access-key, optional: true }
+            {{- end }}
+            {{- with $m.telemetry.project }}
+            # Muninn's own telemetry through the collector, as project {{ . }}.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://{{ include "ouo.collector.fullname" $ }}:4318
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            - name: OTEL_EXPORTER_OTLP_HEADERS
+              value: {{ printf "Authorization=Basic%%20%s" (printf "%s:%s" . (include "ouo.projectToken" (dict "root" $ "id" .)) | b64enc) | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: muninn
+            {{- else }}
+            - name: OTEL_SDK_DISABLED
+              value: "true"
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 3400
+              protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /etc/muninn
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- if $fs }}
+            - name: data
+              mountPath: /data
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            # Muninn serves only after its store answers (it retries for a minute).
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 6
+          # /ready checks the store; Muninn retries schema.json for a minute at start.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          resources:
+            {{- toYaml $m.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "ouo.muninn.fullname" . }}
+        - name: tmp
+          emptyDir: {}
+        {{- if $fs }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $m.storage.filesystem.persistence.existingClaim | default (include "ouo.muninn.fullname" .) }}
+        {{- end }}
+      {{- with $m.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $m.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $m.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

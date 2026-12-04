@@ -1,7 +1,9 @@
-# Changelog: Helm chart `ouo`
+# Changelog: Helm chart `ouo11y`
 
-`oci://ghcr.io/ouo11y/charts/ouo`, tag `chart-v<version>`. `version` in `Chart.yaml` bumps on any
-change under `deploy/helm/ouo`; `appVersion` is the rum-api image the chart defaults to.
+`oci://ghcr.io/ouo11y/charts/ouo11y`, tag `chart-v<version>`. `version` in `Chart.yaml` bumps on any
+change under `deploy/helm/ouo11y`; `appVersion` is the collector image the chart defaults to.
+Up to 0.2.0 the chart was called `ouo` (`oci://ghcr.io/ouo11y/charts/ouo`, deleted 2026-12-04;
+[ADR-0029](../../../docs/adr/0029-helm-chart-ouo11y.md)).
 Policy: [`docs/releasing.md`](../../../docs/releasing.md). New entries are written by
 release-please from conventional commits (`feat(chart): ...`, `fix(chart): ...`).
 
