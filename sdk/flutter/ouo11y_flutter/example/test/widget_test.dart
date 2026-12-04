@@ -9,12 +9,16 @@ void main() {
     await tester.pumpWidget(const MyApp());
 
     expect(find.text('ouo11y_flutter example'), findsOneWidget);
-    expect(find.text('SDK not started'), findsOneWidget);
+    expect(find.text('no session'), findsOneWidget);
     expect(find.text('Events sent: 0'), findsOneWidget);
 
     await tester.tap(find.text('Send event'));
     await tester.pump();
 
     expect(find.text('Events sent: 1'), findsOneWidget);
+
+    await tester.tap(find.text('Restart session'));
+    await tester.pump();
+    expect(find.text('no session'), findsOneWidget);
   });
 }
