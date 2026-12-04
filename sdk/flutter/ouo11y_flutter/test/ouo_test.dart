@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ouo11y_flutter/ouo11y_flutter.dart';
 import 'package:ouo11y_flutter/src/attributes.dart';
@@ -17,14 +19,27 @@ Future<void> _quiet() =>
 
 void main() {
   late FakeCollector collector;
+  late Directory storage;
+
+  setUpAll(() {
+    // Ouo.init observes the app's lifecycle through Flutter's binding. The test binding fakes
+    // every HTTP answer with a 400; these tests talk to a real (fake) collector, so that is undone.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    HttpOverrides.global = null;
+  });
 
   setUp(() async {
     collector = FakeCollector();
     await collector.start();
+    // Tests have no native half: each gets its own storage directory.
+    storage = await Directory.systemTemp.createTemp('ouo_test');
+    Ouo.storageDirectoryForTesting = storage.path;
   });
   tearDown(() async {
     Ouo.resetForTesting();
+    Ouo.storageDirectoryForTesting = null;
     await collector.stop();
+    await storage.delete(recursive: true);
   });
 
   void init({
@@ -44,6 +59,7 @@ void main() {
   test('before init every call is a no-op that does not throw', () async {
     expect(Ouo.getSessionId(), isNull);
     Ouo.recordEvent('button.tapped', attributes: {'a': 1});
+    await Ouo.flush();
     await _quiet();
     expect(collector.requests, isEmpty);
   });
@@ -53,7 +69,8 @@ void main() {
     final id = Ouo.getSessionId();
     expect(id, matches(_sessionId));
 
-    final [start] = await collector.waitForLogs(1);
+    await Ouo.flush();
+    final [start] = collector.logs;
     expect(collector.requests.single.path, '/v1/logs');
     expect(start.eventName, 'session.start');
     expect(start.record['body'], {'stringValue': 'session.start'});
@@ -94,7 +111,8 @@ void main() {
       body: 'Tap send',
     );
 
-    final logs = await collector.waitForLogs(2);
+    await Ouo.flush();
+    final logs = collector.logs;
     final tap = logs.singleWhere((l) => l.eventName == 'button.tapped');
     expect(tap.record['body'], {'stringValue': 'Tap send'});
     expect(tap.attributes, {
@@ -126,8 +144,7 @@ void main() {
       },
     );
 
-    await collector.waitForLogs(2);
-    await _quiet();
+    await Ouo.flush();
     final logs = collector.logs;
     expect(
       logs.map((l) => l.eventName),
@@ -171,8 +188,7 @@ void main() {
     init(serviceName: 'other');
 
     expect(Ouo.getSessionId(), first);
-    await collector.waitForLogs(1);
-    await _quiet();
+    await Ouo.flush();
     expect(collector.logs, hasLength(1));
   });
 
@@ -181,8 +197,100 @@ void main() {
     await collector.stop();
     init(endpoint: 'http://127.0.0.1:$port');
     Ouo.recordEvent('offline.tap');
-    await _quiet();
+    await Ouo.flush();
     expect(Ouo.getSessionId(), matches(_sessionId));
+  });
+
+  test('C11.3: a 500 is sent once, a 503 again until accepted, a later event arrives', () async {
+    var requests = 0;
+    collector.answer = (request) async {
+      request.response.statusCode = switch (++requests) {
+        1 => 500,
+        2 => 503,
+        _ => 200,
+      };
+      await request.response.close();
+    };
+
+    init();
+    await Ouo.flush(); // session.start: 500, final, dropped
+    Ouo.recordEvent('second');
+    await Ouo.flush(); // second: 503, kept and retried
+    Ouo.recordEvent('third');
+    await Ouo.flush(); // the retry of second is accepted, then third
+
+    expect(collector.requests.map((r) => r.eventNames), [
+      ['session.start'],
+      ['second'],
+      ['second'],
+      ['third'],
+    ]);
+  });
+
+  test(
+    'C11.1: what a run could not send, the next run sends after a relaunch',
+    () async {
+      // Run 1: the collector is down. The events wait on disk; then the app is killed.
+      final port = collector.logsUrl.port;
+      await collector.stop();
+      init(endpoint: 'http://127.0.0.1:$port');
+      final firstSession = Ouo.getSessionId();
+      Ouo.recordEvent('offline.tap');
+      await Ouo.flush();
+      Ouo.resetForTesting();
+      expect(
+        storage.listSync(recursive: true).whereType<File>(),
+        isNotEmpty,
+        reason: 'the request is on disk',
+      );
+
+      // Run 2: the collector is back; the same storage directory.
+      collector = FakeCollector();
+      await collector.start();
+      init();
+      await Ouo.flush();
+
+      final logs = collector.logs;
+      expect(
+        logs
+            .where((l) => l.attributes['session.id'] == firstSession)
+            .map((l) => l.eventName),
+        ['session.start', 'offline.tap'],
+      );
+      expect(
+        logs.where((l) => l.attributes['session.id'] == Ouo.getSessionId()),
+        hasLength(1),
+        reason: 'the new run sends its own session.start too',
+      );
+    },
+  );
+
+  test('leaving the foreground sends what waits at once, not after the batch delay', () async {
+    final binding = TestWidgetsFlutterBinding.instance;
+    init();
+    Ouo.recordEvent('before.background');
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+
+    // The batch would leave after 1 s; going to the background sends it now.
+    final logs = await collector.waitForLogs(
+      2,
+      timeout: const Duration(milliseconds: 800),
+    );
+    expect(logs.map((l) => l.eventName), [
+      'session.start',
+      'before.background',
+    ]);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  test('events leave together, within a second, without flush', () async {
+    init();
+    Ouo.recordEvent('first');
+    Ouo.recordEvent('second');
+
+    final logs = await collector.waitForLogs(3);
+    expect(collector.requests, hasLength(1));
+    expect(logs.map((l) => l.eventName), ['session.start', 'first', 'second']);
   });
 
   test('newSessionId is a UUID v4 in hex, unique', () {
@@ -199,6 +307,39 @@ void main() {
     expect(isReservedName('sessions'), isFalse);
     expect(isReservedName('button.tapped'), isFalse);
   });
+
+  test(
+    'deviceAttributes maps the native device info, leaving out the unknown',
+    () {
+      expect(
+        deviceAttributes({
+          'osName': 'iPadOS',
+          'osVersion': '26.1',
+          'model': 'iPad14,1',
+          'manufacturer': 'Apple',
+          'simulator': true,
+        }),
+        {
+          'os.name': 'iPadOS',
+          'os.version': '26.1',
+          'device.model.identifier': 'iPad14,1',
+          'device.manufacturer': 'Apple',
+          'ouo.device.simulator': true,
+        },
+      );
+      // A real device: no simulator flag; empty and wrong-typed values are left out.
+      expect(
+        deviceAttributes({
+          'osName': 'Android',
+          'osVersion': '',
+          'model': 42,
+          'simulator': false,
+        }),
+        {'os.name': 'Android'},
+      );
+      expect(deviceAttributes(null), isEmpty);
+    },
+  );
 
   test('osName', () {
     expect(osName('ios'), 'iOS');

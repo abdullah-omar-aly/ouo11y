@@ -1,12 +1,17 @@
-import 'dart:async';
+import 'dart:io' show Directory;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import 'attributes.dart';
+import 'lifecycle.dart';
+import 'native.dart' as native;
 import 'otlp_json.dart';
 import 'session/ids.dart';
 import 'telemetry/resource.dart';
+import 'transport/log_batcher.dart';
 import 'transport/otlp_log_exporter.dart';
+import 'transport/outbox.dart';
+import 'transport/outbox_files.dart';
 
 /// Writes a debug diagnostic (spec ERR-8: only when `debug` is on, never a record payload or the
 /// project token).
@@ -19,8 +24,14 @@ typedef _Diagnose = void Function(String message);
 abstract final class Ouo {
   static _Rum? _rum;
 
+  /// The directory the next [init] keeps its files in, instead of the one the native side
+  /// gives; for tests, which have no native side.
+  @visibleForTesting
+  static String? storageDirectoryForTesting;
+
   /// Starts the SDK and its first session (`session.start`). Returns at once; nothing waits for
-  /// the network (spec LIF-2).
+  /// the network or the disk (spec LIF-2). Starts Flutter's binding if the app has not yet
+  /// (`WidgetsFlutterBinding.ensureInitialized`), so it can be called first thing in `main()`.
   ///
   /// [endpoint] is the collector's OTLP/HTTP base URL, for example `http://localhost:4318` (the
   /// Android emulator reaches the host at `http://10.0.2.2:4318`). [projectId] and
@@ -68,13 +79,24 @@ abstract final class Ouo {
             projectToken.trim(),
           ),
         },
-        resource: buildResource(
-          serviceName: serviceName.trim(),
-          serviceVersion: serviceVersion,
-          environment: environment,
+        resource: _withDevice(
+          buildResource(
+            serviceName: serviceName.trim(),
+            serviceVersion: serviceVersion,
+            environment: environment,
+          ),
         ),
+        onTooLarge: (count) =>
+            diagnose('$count records over the request size dropped'),
       );
-      _rum = _Rum(exporter, serviceVersion, diagnose)..start();
+      final rum = _rum = _Rum(
+        exporter,
+        _outboxFiles(storageDirectoryForTesting),
+        serviceVersion,
+        diagnose,
+      )..start();
+      // Send on the way to the background, retry on the way back (C11, LIF-11, LIF-12).
+      WidgetsFlutterBinding.ensureInitialized().addObserver(rum.lifecycle);
     } catch (e) {
       diagnose('init failed: ${e.runtimeType}');
     }
@@ -108,13 +130,52 @@ abstract final class Ouo {
     }
   }
 
+  /// Sends what is queued now rather than within the next second, and retries at once what
+  /// waits for a retry. Completes when everything was sent or a request has to wait (offline, the
+  /// collector busy), at the latest after 10 s; never throws (spec API-2: waiting is
+  /// asynchronous).
+  static Future<void> flush() async {
+    try {
+      final rum = _rum;
+      if (rum == null) return;
+      await rum.flush().timeout(_flushDeadline, onTimeout: () {});
+    } catch (_) {
+      // nothing to report to the app
+    }
+  }
+
   /// Back to the state before [init], for tests.
   @visibleForTesting
   static void resetForTesting() {
     final rum = _rum;
     _rum = null;
-    rum?.exporter.close();
+    if (rum == null) return;
+    WidgetsBinding.instance.removeObserver(rum.lifecycle);
+    rum.batcher.close();
+    rum.outbox.stop();
+    rum.exporter.close();
   }
+}
+
+/// How long [Ouo.flush] waits (`exportTimeoutMillis` of `@ouo11y/react-native`).
+const _flushDeadline = Duration(seconds: 10);
+
+/// The outbox's folder, `<storage directory>/otlp`; null when there is no storage directory
+/// (the outbox then keeps requests in memory).
+/// [base], completed with the native side's device attributes (which win: `iPadOS` over Dart's
+/// `iOS`). `init` does not wait for them (spec LIF-2); the first batch does, at most
+/// [outboxLoadTimeout], then goes without them.
+Future<Map<String, Object>> _withDevice(Map<String, Object> base) async {
+  final info = await native.deviceInfo().timeout(
+    outboxLoadTimeout,
+    onTimeout: () => null,
+  );
+  return {...base, ...deviceAttributes(info)};
+}
+
+Future<OutboxFiles?> _outboxFiles(String? override) async {
+  final base = override ?? await native.storageDirectory();
+  return base == null ? null : OutboxFiles(Directory('$base/otlp'));
 }
 
 /// `<endpoint>/v1/logs`, or null when [endpoint] is not an absolute http(s) URL.
@@ -129,15 +190,40 @@ Uri? _logsUrl(String endpoint) {
   return Uri.parse('$base/v1/logs');
 }
 
-/// The running SDK: one session, sending each event as it is emitted.
+/// The running SDK: one session. Events are batched, each batch is encoded into requests, and
+/// the outbox writes them to disk and sends them, retrying what may succeed later.
 class _Rum {
-  _Rum(this.exporter, this.serviceVersion, this.diagnose)
-    : sessionId = newSessionId();
+  _Rum(
+    this.exporter,
+    Future<OutboxFiles?> files,
+    this.serviceVersion,
+    this.diagnose,
+  ) : sessionId = newSessionId() {
+    batcher = LogBatcher(
+      _export,
+      onDropped: (count) =>
+          diagnose('queue full: the $count oldest records dropped'),
+    );
+    outbox = Outbox(exporter.send, files: files, log: diagnose);
+  }
 
   final OtlpLogExporter exporter;
   final String serviceVersion;
   final _Diagnose diagnose;
   final String sessionId;
+  late final LogBatcher batcher;
+  late final Outbox outbox;
+  late final LifecycleFlush lifecycle = LifecycleFlush(
+    flush: flush,
+    retryNow: outbox.drain,
+    log: diagnose,
+  );
+
+  /// What waits in the batcher becomes requests, then the outbox sends what it holds.
+  Future<void> flush() async {
+    await batcher.flush();
+    await outbox.drain();
+  }
 
   /// `session.start`, as `@ouo11y/react-native` writes it.
   void start() {
@@ -193,18 +279,18 @@ class _Rum {
       },
     );
     diagnose('event $name');
-    unawaited(_send(record));
+    batcher.add(record);
   }
 
-  /// One request per event for now; batching, retries and the disk outbox come next.
-  Future<void> _send(LogRecord record) async {
+  /// One batch, encoded into requests and handed to the outbox. Done once queued: from then on
+  /// the outbox owns the requests and their retries.
+  Future<void> _export(List<LogRecord> batch) async {
     try {
-      final result = await exporter.export([record]);
-      if (result != null && (!result.accepted || result.rejected > 0)) {
-        diagnose('export of ${record.eventName}: $result');
+      for (final body in await exporter.encode(batch)) {
+        await outbox.put(body);
       }
     } catch (_) {
-      // export never throws; a failing diagnostic must not reach the app's zone
+      // encode and put never throw; a failing diagnostic must not reach the app's zone
     }
   }
 }

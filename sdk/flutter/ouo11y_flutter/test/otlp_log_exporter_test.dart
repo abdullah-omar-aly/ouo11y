@@ -27,7 +27,11 @@ void main() {
   });
   tearDown(() => collector.stop());
 
-  OtlpLogExporter exporter({Duration timeout = sendTimeout}) => OtlpLogExporter(
+  OtlpLogExporter exporter({
+    Duration timeout = sendTimeout,
+    int maxRequestBytes = defaultMaxRequestBytes,
+    void Function(int)? onTooLarge,
+  }) => OtlpLogExporter(
     url: collector.logsUrl,
     headers: {
       'Authorization': basicAuthorization(
@@ -37,6 +41,22 @@ void main() {
     },
     resource: resource,
     timeout: timeout,
+    maxRequestBytes: maxRequestBytes,
+    onTooLarge: onTooLarge,
+  );
+
+  /// The record bodies inside one encoded request.
+  List<String> recordBodies(List<int> body) => [
+    for (final rl in jsonDecode(utf8.decode(body))['resourceLogs'] as List)
+      for (final sl in rl['scopeLogs'] as List)
+        for (final r in sl['logRecords'] as List)
+          r['body']['stringValue'] as String,
+  ];
+
+  /// A record whose encoding is a little over [bytes] long.
+  LogRecord sized(int i, int bytes) => LogRecord(
+    time: DateTime.fromMillisecondsSinceEpoch(1700000000000),
+    body: 'r$i ${'x' * bytes}',
   );
 
   test('basicAuthorization gives the dev project header', () {
@@ -49,11 +69,13 @@ void main() {
   test(
     'posts the gzip OTLP/JSON body to /v1/logs with the credential',
     () async {
-      final result = await exporter().export([record]);
+      final e = exporter();
+      final [body] = await e.encode([record]);
+      final result = await e.send(body);
 
-      expect(result?.status, 200);
-      expect(result?.accepted, isTrue);
-      expect(result?.rejected, 0);
+      expect(result.status, 200);
+      expect(result.accepted, isTrue);
+      expect(result.rejected, 0);
       final request = collector.requests.single;
       expect(request.method, 'POST');
       expect(request.path, '/v1/logs');
@@ -79,10 +101,73 @@ void main() {
     },
   );
 
-  test('an empty export sends nothing', () async {
-    expect(await exporter().export([]), isNull);
-    expect(collector.requests, isEmpty);
+  test(
+    'encode waits for a resource that arrives later, then uses it',
+    () async {
+      final late = OtlpLogExporter(
+        url: collector.logsUrl,
+        headers: const {},
+        resource: Future.delayed(
+          const Duration(milliseconds: 50),
+          () => {'service.name': 'flutter-test', 'os.version': '26.1'},
+        ),
+      );
+
+      final [body] = await late.encode([record]);
+      final json = jsonDecode(utf8.decode(body)) as Map<String, Object?>;
+      final resource =
+          ((json['resourceLogs'] as List).single as Map)['resource'];
+
+      expect((resource as Map)['attributes'], [
+        {
+          'key': 'os.version',
+          'value': {'stringValue': '26.1'},
+        },
+        {
+          'key': 'service.name',
+          'value': {'stringValue': 'flutter-test'},
+        },
+      ]);
+    },
+  );
+
+  test('nothing to encode gives no request', () async {
+    expect(await exporter().encode([]), isEmpty);
   });
+
+  test(
+    'a batch over maxRequestBytes is split in halves until each fits',
+    () async {
+      const max = 2000;
+      final records = [for (var i = 0; i < 8; i++) sized(i, 300)];
+
+      final bodies = await exporter(maxRequestBytes: max).encode(records);
+
+      expect(bodies.length, greaterThan(1));
+      for (final body in bodies) {
+        expect(body.length, lessThanOrEqualTo(max));
+      }
+      // Every record is in exactly one body, in order.
+      expect(bodies.expand(recordBodies), [for (final r in records) r.body]);
+    },
+  );
+
+  test(
+    'a record that alone is over maxRequestBytes is dropped and counted',
+    () async {
+      var tooLarge = 0;
+      final bodies = await exporter(
+        maxRequestBytes: 2000,
+        onTooLarge: (n) => tooLarge += n,
+      ).encode([sized(0, 100), sized(1, 5000), sized(2, 100)]);
+
+      expect(tooLarge, 1);
+      expect(bodies.expand(recordBodies), [
+        sized(0, 100).body,
+        sized(2, 100).body,
+      ]);
+    },
+  );
 
   test('reads Retry-After from a retryable answer', () async {
     collector.answer = (request) async {
@@ -92,7 +177,7 @@ void main() {
       await request.response.close();
     };
 
-    final result = await exporter().send('{}');
+    final result = await exporter().send(utf8.encode('{}'));
 
     expect(result.status, 503);
     expect(result.accepted, isFalse);
@@ -110,7 +195,7 @@ void main() {
       await request.response.close();
     };
 
-    final result = await exporter().send('{}');
+    final result = await exporter().send(utf8.encode('{}'));
 
     expect(result.accepted, isTrue);
     expect(result.rejected, 2);
@@ -121,7 +206,7 @@ void main() {
     final watch = Stopwatch()..start();
 
     final result = await exporter(timeout: const Duration(milliseconds: 200))
-        .send('{}');
+        .send(utf8.encode('{}'));
 
     expect(result.status, 0);
     expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
@@ -137,14 +222,13 @@ void main() {
       resource: const {},
     );
 
-    expect((await refused.send('{}')).status, 0);
+    expect((await refused.send(utf8.encode('{}'))).status, 0);
   });
 
   test('after close, send is status 0, not a throw', () async {
     final e = exporter()..close();
 
-    expect((await e.send('{}')).status, 0);
-    expect((await e.export([record]))?.status, 0);
+    expect((await e.send(utf8.encode('{}'))).status, 0);
   });
 
   test('parseRetryAfter', () {
