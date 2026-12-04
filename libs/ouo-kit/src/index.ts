@@ -22,6 +22,15 @@ export {
   type LoadRrwebOptions,
   type RrwebEvent,
 } from './replay/rrweb';
+export {
+  activityMarks,
+  recordedActivity,
+  type RecordedActivity,
+  type RecordedCall,
+  type RecordedConsole,
+  type RecordedStep,
+} from './replay/activity';
+export { chunkCache, type ChunkCache } from './replay/cache';
 export { formatInfo, type FormatInfo, type Renderer } from './replay/formats';
 export { parseNdjson, playableRuns, primaryStream } from './replay/assemble';
 export {

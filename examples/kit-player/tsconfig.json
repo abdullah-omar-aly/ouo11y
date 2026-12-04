@@ -1,0 +1,21 @@
+{
+  "extends": "../../libs/ouo-kit/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [
+      "vite/client"
+    ],
+    "paths": {
+      "@ouo11y/kit": [
+        "../../libs/ouo-kit/src/index.ts"
+      ],
+      "react": [
+        "../../libs/ouo-kit/node_modules/@types/react"
+      ]
+    }
+  },
+  "include": [
+    "*.ts",
+    "*.tsx"
+  ]
+}
