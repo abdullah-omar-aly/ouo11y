@@ -1,9 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ouo11y_flutter/src/sampling.dart';
 
-/// Shared with `sdk/react-native/test/sampling.test.ts` and
-/// `services/rum-api/internal/sampling/sampling_test.go`: every SDK and the server-side cap must
-/// agree on every session id.
+/// Shared with `sdk/react-native/test/sampling.test.ts`: every SDK and a server-side cap
+/// (docs/operations/data-lifecycle.md) must agree on every session id.
 const _vectors = <(String, int)>[
   ('', 0xab3e7c0b),
   ('a', 0x1a80b1b3),

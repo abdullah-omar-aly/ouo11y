@@ -26,8 +26,8 @@ class OuoSamplingOptions {
   const OuoSamplingOptions({this.sessionRate = 1});
 
   /// The fraction of sessions whose telemetry is sent, 0 to 1. Default 1: every session. The
-  /// decision is a hash of the session id (the rule rum-api applies for a per-project cap), made
-  /// once when the session starts and kept with it.
+  /// decision is a hash of the session id (the rule a server-side cap shares,
+  /// docs/operations/data-lifecycle.md), made once when the session starts and kept with it.
   final double sessionRate;
 }
 

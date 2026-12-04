@@ -1,5 +1,5 @@
-/// Deterministic session sampling, the rule of `@ouo11y/react-native` (`sampling.ts`) and of
-/// rum-api's server-side cap (`services/rum-api/internal/sampling`): a session is in the sample
+/// Deterministic session sampling, the rule of `@ouo11y/react-native` (`sampling.ts`) that a
+/// server-side cap must share (docs/operations/data-lifecycle.md): a session is in the sample
 /// of `rate` for a decision `salt` when
 ///
 ///     fmix32(fnv1a32(salt + ":" + sessionId)) / 2^32 < rate

@@ -388,7 +388,7 @@ class _Rum {
   }
 
   /// One log record with `eventName` (Muninn reads it) and the `event.name` attribute (Loki's
-  /// `event_name`, which rum-api reads).
+  /// `event_name`, which `libs/ouo-go` reads, for funnels among others).
   void _add(
     String name,
     Map<String, Object> attributes, {
