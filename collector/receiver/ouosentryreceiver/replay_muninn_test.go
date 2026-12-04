@@ -13,12 +13,6 @@ import (
 	"testing"
 )
 
-func newMuninnTx(t *testing.T) *tx {
-	x := newTx(t)
-	x.r.cfg.ReplayWire = ReplayWireMuninn
-	return x
-}
-
 // muninnChunks returns the ouo.replay.chunk records and checks the attributes
 // Muninn requires (docs/specs/muninn.md section 3.1) on each of them.
 func (x *tx) muninnChunks(t *testing.T) []rec {
@@ -65,19 +59,8 @@ func (x *tx) muninnChunks(t *testing.T) []rec {
 	return out
 }
 
-// legacyChunks counts records in the legacy video chunk shape (ouo.replay.kind).
-func (x *tx) legacyChunks() int {
-	n := 0
-	for _, r := range x.records() {
-		if _, ok := r.attrs[attrReplayKind]; ok {
-			n++
-		}
-	}
-	return n
-}
-
 func TestMuninnWireVideo(t *testing.T) {
-	x := newMuninnTx(t)
+	x := newTx(t)
 	x.send(t, hdr("sentry.cocoa"), item("session", session(sid1, true, "ok", 0, "2026-10-14T10:00:00Z")))
 	x.send(t, hdr("sentry.cocoa"),
 		item("event", map[string]any{"event_id": "e1", "level": "error", "message": "x", "contexts": map[string]any{"replay": map[string]any{"replay_id": replay}}}),
@@ -87,9 +70,6 @@ func TestMuninnWireVideo(t *testing.T) {
 	cs := x.muninnChunks(t)
 	if len(cs) != 2 {
 		t.Fatalf("chunks: %d", len(cs))
-	}
-	if n := x.legacyChunks(); n != 0 {
-		t.Errorf("legacy video chunks on the muninn wire: %d", n)
 	}
 	c := cs[1]
 	a := c.attrs
@@ -147,7 +127,7 @@ func gunzipBody(t *testing.T, b []byte) string {
 }
 
 func TestMuninnWireWeb(t *testing.T) {
-	x := newMuninnTx(t)
+	x := newTx(t)
 	first := `[{"type":4,"timestamp":1791972000000,"data":{"href":"https://admin.example/","width":1280,"height":720}},
 	  {"type":2,"timestamp":1791972000010,"data":{"node":{"type":0,"childNodes":[],"id":1},"initialOffset":{"left":0,"top":0}}},
 	  {"type":5,"timestamp":1791972000020,"data":{"tag":"options","payload":{"maskAllText":true,"maskAllImages":true}}}]`
@@ -182,17 +162,6 @@ func TestMuninnWireWeb(t *testing.T) {
 		if err := json.Unmarshal([]byte(lines[i]), &e); err != nil || e.Type != want {
 			t.Errorf("line %d: %s", i, lines[i])
 		}
-	}
-}
-
-func TestLegacyWireIgnoresWebReplay(t *testing.T) {
-	x := newTx(t)
-	x.send(t, hdr("sentry.javascript.react"), webReplayItems(t, 0, 1791972000000, `[{"type":2,"timestamp":1791972000000,"data":{}}]`)...)
-	if n := len(x.muninnChunks(t)); n != 0 {
-		t.Errorf("web replay on the legacy wire: %d chunks", n)
-	}
-	if n := x.legacyChunks(); n != 0 {
-		t.Errorf("web replay as a legacy chunk: %d", n)
 	}
 }
 
@@ -239,7 +208,7 @@ func TestRRWebNDJSON(t *testing.T) {
 // A browser app that turns masking off says so in the first segment only; the
 // later segments of the replay keep it, with or without a known session.
 func TestMuninnWireWebMaskingOff(t *testing.T) {
-	x := newMuninnTx(t)
+	x := newTx(t)
 	x.send(t, hdr("sentry.javascript.react"), webReplayItems(t, 0, 1791972000000,
 		`[{"type":2,"timestamp":1791972000000,"data":{}},{"type":5,"timestamp":1791972000001,"data":{"tag":"options","payload":{"maskAllText":false,"maskAllInputs":false,"blockAllMedia":false}}}]`)...)
 	x.send(t, hdr("sentry.javascript.react"), webReplayItems(t, 1, 1791972005000, `[{"type":3,"timestamp":1791972005000,"data":{}}]`)...)
@@ -257,7 +226,7 @@ func TestMuninnWireWebMaskingOff(t *testing.T) {
 // A browser replay outlives Sentry's sessions: its segments stay under the
 // session.id the first one got, even when a later one resolves to a session.
 func TestMuninnWireWebSessionPinned(t *testing.T) {
-	x := newMuninnTx(t)
+	x := newTx(t)
 	const r2 = "d1d2d3d4d5d6d7d8d9e0e1e2e3e4e5e6"
 	// Segment 0 before the user is known: no session matches.
 	x.send(t, hdr("sentry.javascript.react"), webReplayItemsFor(r2, 0, 1791972000000, `[{"type":2,"timestamp":1791972000000,"data":{}}]`, nil)...)
@@ -272,7 +241,7 @@ func TestMuninnWireWebSessionPinned(t *testing.T) {
 
 // Envelope items are paired in order; one without its pair is dropped.
 func TestMuninnWireWebPairing(t *testing.T) {
-	x := newMuninnTx(t)
+	x := newTx(t)
 	a := webReplayItemsFor(webReplay, 0, 1791972000000, `[{"type":2,"timestamp":1791972000000,"data":{}}]`, 1)
 	const r2 = "d1d2d3d4d5d6d7d8d9e0e1e2e3e4e5e6"
 	b := webReplayItemsFor(r2, 0, 1791972000000, `[{"type":2,"timestamp":1791972000000,"data":{}}]`, 1)
@@ -288,14 +257,17 @@ func TestReplayWireValidate(t *testing.T) {
 	cfg := createDefaultConfig().(*Config)
 	cfg.ServerConfig.NetAddr.Endpoint = "localhost:0"
 	cfg.Projects = []ProjectConfig{{SentryProjectID: "1", PublicKeys: []string{"k"}, Upstream: UpstreamNone, OuoProjectID: "mobile-store", ServiceName: "s"}}
-	for _, w := range []string{"", ReplayWireLegacy, ReplayWireMuninn} {
+	for _, w := range []string{"", ReplayWireMuninn} {
 		cfg.ReplayWire = w
 		if err := cfg.Validate(); err != nil {
 			t.Errorf("%q: %v", w, err)
 		}
 	}
-	cfg.ReplayWire = "rrweb"
-	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "replay_wire") {
-		t.Errorf("bad wire: %v", err)
+	// "legacy" fed the removed ouoreplay exporter: a config still asking for it fails loudly.
+	for _, w := range []string{"legacy", "rrweb"} {
+		cfg.ReplayWire = w
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "replay_wire") {
+			t.Errorf("%q accepted: %v", w, err)
+		}
 	}
 }

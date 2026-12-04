@@ -90,7 +90,6 @@ const extract = (file, re) => {
   return Number(m[1]);
 };
 const code = {
-  "collector/receiver/ouosentryreceiver/replay.go": extract("collector/receiver/ouosentryreceiver/replay.go", /SchemaVersion:\s*(\d+)/),
   "sdk/ios/Sources/OuoReplayCore/Models.swift": extract("sdk/ios/Sources/OuoReplayCore/Models.swift", /static let schemaVersion = (\d+)/),
 };
 for (const row of schemaRows) {

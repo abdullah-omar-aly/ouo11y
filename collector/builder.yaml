@@ -45,8 +45,7 @@ exporters:
   - gomod: go.opentelemetry.io/collector/exporter/otlphttpexporter v0.160.0
   - gomod: go.opentelemetry.io/collector/exporter/debugexporter v0.160.0
 
-# routing: sends replay chunks (scope ouo.replay, the Sentry bridge's included with
-# replay_wire: muninn) to Muninn (ADR-0019) and everything else to Loki.
+# routing: sends replay chunks (scope ouo.replay, the Sentry bridge's included) to Muninn (ADR-0019) and everything else to Loki.
 connectors:
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector v0.160.0
 

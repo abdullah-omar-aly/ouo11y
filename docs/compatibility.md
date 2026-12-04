@@ -33,6 +33,7 @@ Policy for bumps is in [`releasing.md`](releasing.md); the upgrade order in
 | react-native | 0.2 | >= 0.2.0 | - | frames, schema 1 | vendors the `sdk/ios` Swift sources through CocoaPods; its replay endpoint has no receiver on the current stack |
 | ios | 0.3 | >= 0.5.0 | - | frames, schema 2 | first mirrored release; `OuoSDK` for native apps (sessions, screens, taps, OTLP logs and traces, network, crashes, hangs, vitals, feedback); its replay endpoint has no receiver on the current stack |
 | ios | 0.2 | >= 0.2.0 | - | frames, schema 1 | its replay endpoint has no receiver on the current stack |
+| collector | 0.8 | - | - | accepts schema <= 2 | not released yet. Sentry bridge: replays are always Muninn chunks; `replay_wire` accepts only `muninn` or nothing, and a config with `replay_wire: legacy` (the old default, read only by the removed rum-api) fails validation. Configs that set nothing now get Muninn chunks instead of `kind: "video"` JSON, so route scope `ouo.replay` to Muninn as `deploy/compose/collector/config.yaml` does |
 | collector | 0.7 | - | - | accepts schema <= 2 | Sentry bridge `replay_wire: muninn`: Sentry replays as Muninn chunks (`rrweb/2` for browser recordings, `ouo-video/1` for mobile video) for a Collector that routes scope `ouo.replay` to Muninn >= 0.1.0 ([spec 9d](specs/sentry-bridge.md)); the current `deploy/compose/collector/config.yaml` sets it |
 | collector | 0.6 | - | - | accepts schema <= 2 | first release with `file_storage` (runs the current `deploy/compose/collector/config.yaml`); Sentry bridge `mirrors` and `passthrough_upstream` for production DSNs ([ADR-0028](adr/0028-sentry-bridge-mirrors-and-passthrough.md)), the request's `X-Forwarded-For` reaches `ouoratelimit`; React Native replay over OTLP (`pixel/frames`, `pixel/video`, ADR-0021). 0.6.1: a numeric Sentry `user.id` no longer drops the event |
 | collector | 0.5 | - | - | accepts schema <= 2 | frames schema 2 checked at the edge, Sentry `feedback` / `user_report` as `feedback` records; has no `file_storage`, so it cannot run the current `deploy/compose/collector/config.yaml` (needs >= 0.6.0) |
@@ -55,7 +56,6 @@ upgrade note in [`operations/upgrade.md`](operations/upgrade.md), section 4).
 <!-- compat:schema -->
 | Where | schema_version | Source |
 |---|---|---|
-| collector Sentry bridge emits (video, stays 1 per ADR-0014) | 1 | `collector/receiver/ouosentryreceiver/replay.go` |
 | iOS and React Native emit (frames) | 2 | `sdk/ios/Sources/OuoReplayCore/Models.swift` |
 
 ## Sentry SDKs through the bridge

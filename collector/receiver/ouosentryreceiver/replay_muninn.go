@@ -20,11 +20,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// Replay wires (Config.ReplayWire, spec section 9d).
-const (
-	ReplayWireLegacy = "legacy"
-	ReplayWireMuninn = "muninn"
-)
+// ReplayWireMuninn is the only replay wire (Config.ReplayWire, spec section 9d).
+const ReplayWireMuninn = "muninn"
 
 // The replay contract Muninn stores (docs/specs/muninn.md section 3.1).
 const (
@@ -36,8 +33,6 @@ const (
 	maxRecordingBytes = 64 << 20
 	maxWebReplays     = 50000
 )
-
-func (r *sentryReceiver) muninnWire() bool { return r.cfg.ReplayWire == ReplayWireMuninn }
 
 // decodeWebReplay pairs a browser envelope's `replay_event` and
 // `replay_recording` items into one segment (spec section 9d) and converts the

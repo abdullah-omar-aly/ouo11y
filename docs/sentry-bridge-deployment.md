@@ -238,7 +238,7 @@ replica** next to the chart, so the main collector (OTLP and replay) can still s
 The manifests below assume the release `ouo` in namespace `ouo` with the bundled LGTM stack
 (Services `ouo-tempo`, `ouo-loki`, `ouo-mimir`); adjust the names with `kubectl get svc -n ouo`.
 This standalone bridge has no Muninn exporter, so its replay chunks go to the `debug` exporter.
-To keep Sentry replays, set `replay_wire: muninn` and route scope `ouo.replay` to Muninn as
+To keep Sentry replays, route scope `ouo.replay` to Muninn as
 `deploy/compose/collector/config.yaml` does (or use the chart's collector, which does both). Replace the
 project table with your Sentry project id, DSN public key, upstream and ouo project.
 

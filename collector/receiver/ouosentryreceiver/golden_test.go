@@ -2,7 +2,6 @@ package ouosentryreceiver
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -110,9 +109,7 @@ func TestGoldenDump(t *testing.T) {
 	for _, r := range x.records() {
 		a := r.attrs
 		if a["ouo.replay.chunk"] == true {
-			var c videoChunk
-			_ = json.Unmarshal(r.body.([]byte), &c)
-			t.Logf("%s REPLAY sid=%v seq=%d start=%d dur=%d vp=%v platform=%q touches=%d replay=%s", r.ts.Format("15:04:05.000"), c.SessionID, c.Seq, c.StartedAt, c.Video.DurationMS, c.Viewport, c.Platform, len(c.Touches), c.Source.ReplayID[:8])
+			t.Logf("%s REPLAY sid=%v seq=%v start=%v end=%v format=%v replay=%v", r.ts.Format("15:04:05.000"), a["session.id"], a["ouo.replay.sequence"], a["ouo.replay.start_time"], a["ouo.replay.end_time"], a["ouo.replay.format"], a["ouo.replay.id"])
 			continue
 		}
 		t.Logf("%s %-20s sid=%v match=%v %v %v %v %v %v level=%v msg=%v", r.ts.Format("15:04:05.000"), r.name, a["session.id"], a["ouo.sentry.session_match"], a["exception.type"], a["ouo.exception.fatal"], a["ouo.session.end_reason"], a["url.path"], a["http.response.status_code"], a["ouo.sentry.level"], a["exception.message"])
@@ -208,19 +205,23 @@ func checkInvariants(t *testing.T, x *tx, g goldenSummary) {
 	// One replay id per session and one session per replay id; seq contiguous from 0.
 	bySID := map[string]string{}
 	seqs := map[string][]int{}
+	started := map[string]bool{} // chunks carry the session id as Muninn's 32 hex characters
+	for sid := range g.starts {
+		started[hex32(sid)] = true
+	}
 	for _, c := range g.chunks {
 		if prev, ok := bySID[c.SessionID]; ok && prev != c.Source.ReplayID {
 			t.Errorf("session %s got replays %s and %s", c.SessionID, prev, c.Source.ReplayID)
 		}
 		bySID[c.SessionID] = c.Source.ReplayID
 		seqs[c.SessionID] = append(seqs[c.SessionID], c.Seq)
-		if c.Platform != "ios" || c.Viewport.Width == 0 || c.Video.DurationMS <= 0 {
-			t.Errorf("chunk %s/%d: platform %q viewport %v duration %d", c.SessionID, c.Seq, c.Platform, c.Viewport, c.Video.DurationMS)
+		if c.Viewport.Width == 0 || c.Video.DurationMS <= 0 {
+			t.Errorf("chunk %s/%d: viewport %v duration %d", c.SessionID, c.Seq, c.Viewport, c.Video.DurationMS)
 		}
-		if mp4, err := base64.StdEncoding.DecodeString(c.Video.MP4); err != nil || len(mp4) < 12 || string(mp4[4:8]) != "ftyp" {
+		if mp4 := c.Video.MP4; len(mp4) < 12 || string(mp4[4:8]) != "ftyp" {
 			t.Errorf("chunk %s/%d: mp4 not an ISO BMFF file", c.SessionID, c.Seq)
 		}
-		if _, ok := g.starts[c.SessionID]; !ok {
+		if !started[c.SessionID] {
 			t.Errorf("chunk %s/%d belongs to a session the capture never started", c.SessionID, c.Seq)
 		}
 	}

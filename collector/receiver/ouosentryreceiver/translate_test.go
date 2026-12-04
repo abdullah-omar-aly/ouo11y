@@ -3,7 +3,6 @@ package ouosentryreceiver
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -387,21 +386,51 @@ func replayItemWith(replayID string, segment int, startMS int64, userID, extra s
 	return binItem("replay_video", msgpackMap([][2][]byte{{[]byte("replay_event"), ev}, {[]byte("replay_recording"), []byte(recording)}, {[]byte("replay_video"), fakeMP4}}))
 }
 
+// videoChunk is a mobile replay chunk as the tests read it back from an
+// ouo-video/1 record (Muninn spec section 3.1): the attributes plus the header
+// line and the MP4 bytes of the body.
+type videoChunk struct {
+	SessionID          string
+	Seq                int
+	StartedAt, EndedAt int64
+	Viewport           struct{ Width, Height int }
+	Video              struct {
+		DurationMS int64
+		FrameCount int
+		MP4        []byte
+	}
+	Touches []touch
+	Source  struct{ ReplayID string }
+	Masked  bool
+}
+
 func (x *tx) chunks(t *testing.T) []videoChunk {
+	t.Helper()
 	var out []videoChunk
-	for _, r := range x.records() {
-		if r.attrs["ouo.replay.chunk"] != true {
+	for _, r := range x.muninnChunks(t) {
+		a := r.attrs
+		if a["ouo.replay.format"] != formatVideo || a["ouo.replay.encoding"] != "identity" {
+			t.Errorf("chunk attrs: %+v", a)
 			continue
 		}
-		if r.attrs["ouo.replay.kind"] != "video" || r.attrs["ouo.replay.encoding"] != "json" {
-			t.Errorf("chunk attrs: %+v", r.attrs)
+		body := r.body.([]byte)
+		nl := bytes.IndexByte(body, '\n')
+		if nl < 0 {
+			t.Fatalf("ouo-video/1 body without a header line")
 		}
-		var c videoChunk
-		if err := json.Unmarshal(r.body.([]byte), &c); err != nil {
+		var h videoHeader
+		if err := json.Unmarshal(body[:nl], &h); err != nil {
 			t.Fatal(err)
 		}
-		if r.attrs["session.id"] != c.SessionID || r.attrs["ouo.replay.seq"] != int64(c.Seq) {
-			t.Errorf("chunk attrs vs body: %+v vs %s/%d", r.attrs, c.SessionID, c.Seq)
+		c := videoChunk{SessionID: a["session.id"].(string), Seq: int(a["ouo.replay.sequence"].(int64)), StartedAt: h.T, EndedAt: h.End, Masked: a["ouo.replay.masked"] == true}
+		if a["ouo.replay.start_time"] != h.T || a["ouo.replay.end_time"] != h.End || h.Type != "video" || h.MP4 != len(body)-nl-1 {
+			t.Errorf("chunk attrs vs header: %+v vs %+v", a, h)
+		}
+		c.Viewport.Width, c.Viewport.Height = h.W, h.H
+		c.Video.DurationMS, c.Video.FrameCount, c.Video.MP4 = h.End-h.T, h.Frames, body[nl+1:]
+		c.Source.ReplayID = a["ouo.replay.id"].(string)
+		for _, tc := range h.Touches {
+			c.Touches = append(c.Touches, touch{TS: tc.T, X: tc.X, Y: tc.Y, Phase: tc.Phase})
 		}
 		out = append(out, c)
 	}
@@ -421,12 +450,12 @@ func TestReplayResolvedByReplayID(t *testing.T) {
 		t.Fatalf("chunks: %d", len(cs))
 	}
 	c := cs[1]
-	if c.Kind != "video" || c.SchemaVersion != 1 || c.SessionID != sid1 || c.Seq != 1 || c.StartedAt != 1791972005000 || c.EndedAt != 1791972010000 ||
-		c.Viewport != (viewport{Width: 390, Height: 844, Scale: 1}) || c.Platform != "ios" || c.Video.FrameCount != 5 || c.Video.DurationMS != 5000 ||
-		c.Source.ReplayID != replay || c.Source.Vendor != "sentry" || !c.Masked {
+	if c.SessionID != sid1 || c.Seq != 1 || c.StartedAt != 1791972005000 || c.EndedAt != 1791972010000 ||
+		c.Viewport.Width != 390 || c.Viewport.Height != 844 || c.Video.FrameCount != 5 || c.Video.DurationMS != 5000 ||
+		c.Source.ReplayID != replay || !c.Masked {
 		t.Errorf("chunk: %+v", c)
 	}
-	if mp4, _ := base64.StdEncoding.DecodeString(c.Video.MP4); !bytes.Equal(mp4, fakeMP4) {
+	if !bytes.Equal(c.Video.MP4, fakeMP4) {
 		t.Error("mp4 bytes changed")
 	}
 	if len(c.Touches) != 2 || c.Touches[0] != (touch{TS: 1791972006000, X: 120.5, Y: 410, Phase: "began"}) || c.Touches[1].Phase != "ended" {

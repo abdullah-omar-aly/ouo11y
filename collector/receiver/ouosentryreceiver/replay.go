@@ -3,7 +3,6 @@ package ouosentryreceiver // import "github.com/ouo11y/ouo11y/collector/receiver
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -11,17 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"go.opentelemetry.io/collector/client"
 	"go.opentelemetry.io/collector/pdata/pcommon"
-	"go.opentelemetry.io/collector/pdata/plog"
-	"go.uber.org/zap"
 )
 
 // Replay chunk attributes (ADR-0007); the collector config drops these records today.
 const (
-	attrReplaySeq      = "ouo.replay.seq"
-	attrReplayKind     = "ouo.replay.kind"
-	attrReplayEncoding = "ouo.replay.encoding"
 	// attrReplayChunk routes the record to the replay pipeline (spec section 10).
 	attrReplayChunk   = "ouo.replay.chunk"
 	replayServiceName = "ouo-replay"
@@ -51,7 +44,6 @@ type replaySegment struct {
 	startedAt   time.Time
 	touches     []touch
 	received    time.Time
-	os          string
 	resolvedSID string
 	resource    pcommon.Map // resource of the envelope, for breadcrumb records
 	sdkName     string
@@ -230,40 +222,6 @@ func (seg *replaySegment) parseEvents(body []byte) error {
 	return nil
 }
 
-// videoChunk is the `kind: "video"` replay chunk (spec section 9 "Output").
-type videoChunk struct {
-	Kind          string   `json:"kind"`
-	SchemaVersion int      `json:"schema_version"`
-	SessionID     string   `json:"session_id"`
-	Seq           int      `json:"seq"`
-	StartedAt     int64    `json:"started_at"`
-	EndedAt       int64    `json:"ended_at"`
-	Viewport      viewport `json:"viewport"`
-	Platform      string   `json:"platform,omitempty"`
-	Video         struct {
-		Container  string `json:"container"`
-		Encoding   string `json:"encoding"`
-		DurationMS int64  `json:"duration_ms"`
-		FrameCount int    `json:"frame_count"`
-		FrameRate  int    `json:"frame_rate"`
-		MP4        string `json:"mp4"`
-	} `json:"video"`
-	Touches []touch `json:"touches"`
-	Source  struct {
-		Vendor     string `json:"vendor"`
-		ReplayID   string `json:"replay_id"`
-		SegmentID  int    `json:"segment_id"`
-		ReplayType string `json:"replay_type,omitempty"`
-	} `json:"source"`
-	Masked bool `json:"masked"`
-}
-
-type viewport struct {
-	Width  int     `json:"width"`
-	Height int     `json:"height"`
-	Scale  float64 `json:"scale"`
-}
-
 // pendingReplays holds segments whose session is not known yet.
 type pendingReplays struct {
 	mu   sync.Mutex
@@ -400,80 +358,12 @@ func (r *sentryReceiver) flushPending(ctx context.Context) {
 	}
 }
 
-// emitReplay builds the video chunk and sends it as one log record.
+// emitReplay sends the segment as Muninn replay chunks (spec section 9d),
+// then its breadcrumbs.
 func (r *sentryReceiver) emitReplay(ctx context.Context, j job, seg *replaySegment, sid string) {
-	if r.muninnWire() {
-		if r.emitReplayMuninn(ctx, j, seg, sid) {
-			r.emitBreadcrumbs(ctx, j, seg, sid)
-		}
-		return
+	if r.emitReplayMuninn(ctx, j, seg, sid) {
+		r.emitBreadcrumbs(ctx, j, seg, sid)
 	}
-	logsNext, _ := r.consumers()
-	if logsNext == nil {
-		return
-	}
-	vm := seg.videoMeta
-	// Unknown masking options count as masked (the SDK default).
-	masked := seg.masked == nil || *seg.masked
-	c := videoChunk{Kind: "video", SchemaVersion: 1, SessionID: sid, Seq: seg.event.SegmentID, Masked: masked}
-	start := seg.startedAt
-	if start.IsZero() {
-		start = seg.event.Timestamp.Time
-	}
-	c.StartedAt = start.UnixMilli()
-	c.EndedAt = c.StartedAt + vm.Duration
-	c.Viewport = viewport{Width: vm.Width, Height: vm.Height, Scale: 1}
-	c.Platform = seg.os
-	if c.Platform == "" {
-		osName := ""
-		if seg.event.Contexts.OS != nil {
-			osName = seg.event.Contexts.OS.Name
-		}
-		c.Platform = detectOS("", osName, seg.event.Platform)
-	}
-	c.Video.Container = firstString(vm.Container, "mp4")
-	c.Video.Encoding = firstString(vm.Encoding, "h264")
-	c.Video.DurationMS = vm.Duration
-	c.Video.FrameCount = vm.FrameCount
-	c.Video.FrameRate = vm.FrameRate
-	c.Video.MP4 = base64.StdEncoding.EncodeToString(seg.video)
-	c.Touches = seg.touches
-	if c.Touches == nil {
-		c.Touches = []touch{}
-	}
-	c.Source.Vendor = "sentry"
-	c.Source.ReplayID = seg.event.ReplayID
-	c.Source.SegmentID = seg.event.SegmentID
-	c.Source.ReplayType = seg.event.ReplayType
-	body, err := json.Marshal(c)
-	if err != nil {
-		r.drop(ctx, j.project.OuoProjectID, "replay_encode")
-		return
-	}
-
-	ld := plog.NewLogs()
-	rl := ld.ResourceLogs().AppendEmpty()
-	rl.Resource().Attributes().PutStr("service.name", replayServiceName)
-	rl.Resource().Attributes().PutStr(attrProjectID, j.project.OuoProjectID)
-	sl := rl.ScopeLogs().AppendEmpty()
-	sl.Scope().SetName(scopeName)
-	lr := sl.LogRecords().AppendEmpty()
-	lr.SetTimestamp(pcommon.NewTimestampFromTime(start))
-	lr.SetObservedTimestamp(pcommon.NewTimestampFromTime(j.receivedAt))
-	lr.Body().SetEmptyBytes().FromRaw(body)
-	a := lr.Attributes()
-	a.PutStr(attrProjectID, j.project.OuoProjectID)
-	a.PutStr(attrSessionID, sid)
-	a.PutInt(attrReplaySeq, int64(c.Seq))
-	a.PutStr(attrReplayKind, "video")
-	a.PutStr(attrReplayEncoding, "json")
-	a.PutBool(attrReplayChunk, true)
-
-	if err := logsNext.ConsumeLogs(client.NewContext(ctx, j.clientInfo()), ld); err != nil {
-		r.drop(ctx, j.project.OuoProjectID, "consumer_replay")
-		r.set.Logger.Debug("replay chunk rejected by the pipeline", zap.Error(err))
-	}
-	r.emitBreadcrumbs(ctx, j, seg, sid)
 }
 
 // ---- msgpack subset ------------------------------------------------------------

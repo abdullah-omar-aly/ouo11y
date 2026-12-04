@@ -192,7 +192,7 @@ request bytes to the project's upstream Sentry, and returns Sentry's status, hea
 (`X-Sentry-Rate-Limits`, `Retry-After`) and body unchanged. When Sentry cannot be reached it
 aborts the connection, so the SDK keeps the envelope and retries exactly as if Sentry were down.
 Envelopes Sentry accepted are translated off the request path into session events, exceptions
-and spans (logs and traces pipelines) and `kind: "video"` replay chunks; with `replay_wire: muninn` (set in the reference config) they are Muninn chunks that the scope router sends to Muninn. `upstream: none` answers locally instead (cutover). Mapping:
+and spans (logs and traces pipelines) and Muninn replay chunks (scope `ouo.replay`) that the scope router sends to Muninn. `upstream: none` answers locally instead (cutover). Mapping:
 `docs/specs/sentry-bridge.md`; protocol notes: `project/kb-archive/sentry-envelope-format.md`.
 
 ```yaml

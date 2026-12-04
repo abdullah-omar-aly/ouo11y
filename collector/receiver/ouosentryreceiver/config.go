@@ -73,10 +73,11 @@ type Config struct {
 	Projects []ProjectConfig `mapstructure:"projects"`
 	// State bounds the session correlation state (spec section 8).
 	State StateConfig `mapstructure:"state"`
-	// ReplayWire picks the shape of replay records (spec section 9d):
-	// "legacy" (default) is the video chunk the ouoreplay exporter reads;
-	// "muninn" is the replay contract Muninn stores (scope ouo.replay, event
-	// ouo.replay.chunk): web recordings as rrweb/2, mobile video as ouo-video/1.
+	// ReplayWire is kept so existing configs that set it still load: replay
+	// records always follow the contract Muninn stores (spec section 9d; scope
+	// ouo.replay, event ouo.replay.chunk): web recordings as rrweb/2, mobile
+	// video as ouo-video/1. Only "muninn" (or empty) is accepted; "legacy",
+	// the video chunk of the removed ouoreplay exporter, is gone.
 	ReplayWire string `mapstructure:"replay_wire"`
 
 	// prevent unkeyed literal initialization
@@ -160,9 +161,9 @@ func (cfg *Config) Validate() error {
 		errs = append(errs, errors.New("at least one project is required"))
 	}
 	switch cfg.ReplayWire {
-	case "", ReplayWireLegacy, ReplayWireMuninn:
+	case "", ReplayWireMuninn:
 	default:
-		errs = append(errs, fmt.Errorf("replay_wire must be %q or %q", ReplayWireLegacy, ReplayWireMuninn))
+		errs = append(errs, fmt.Errorf("replay_wire must be %q or empty (the legacy wire was removed with the ouoreplay exporter)", ReplayWireMuninn))
 	}
 	seen := map[string]bool{}
 	for i, p := range cfg.Projects {
