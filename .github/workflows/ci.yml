@@ -1,7 +1,7 @@
 # Continuous integration for every pull request and for pushes to main.
 # Mirrors the local commands in AGENTS.md: go vet + go test per Go module, the ouo-collector
 # ocb build (collector/), npm build + test across the workspaces (Node 24), the Swift core
-# tests of sdk/ios on macOS, the Android build and unit tests of sdk/android, helm lint, an offline link check of the docs, and a build (no
+# tests of sdk/ios on macOS, the Android build and unit tests of sdk/android, the Dart analyzer and tests of sdk/flutter, helm lint, an offline link check of the docs, and a build (no
 # push) plus a Trivy scan of every released container image. See docs/releasing.md.
 #
 # Runners: GitHub-hosted only (ubuntu-latest, macos-latest), free for this public repository.
@@ -36,6 +36,7 @@ jobs:
       node: ${{ steps.paths.outputs.node }}
       swift: ${{ steps.paths.outputs.swift }}
       android: ${{ steps.paths.outputs.android }}
+      flutter: ${{ steps.paths.outputs.flutter }}
       helm: ${{ steps.paths.outputs.helm }}
       quickstart: ${{ steps.paths.outputs.quickstart }}
       images: ${{ steps.paths.outputs.images }}
@@ -62,6 +63,7 @@ jobs:
           flag node      '^(sdk|libs/ouo-kit|deploy/envs)/|^package(-lock)?\.json$'
           flag swift     '^sdk/ios/'
           flag android   '^sdk/android/'
+          flag flutter   '^sdk/flutter/'
           flag helm      '^deploy/helm/'
           flag quickstart '^deploy/(compose/|scripts/gen-quickstart\.sh$)'
           flag browser-e2e '^sdk/browser/|^package-lock\.json$'
@@ -353,6 +355,40 @@ jobs:
       - name: replay-core and signals-core unit tests, the replay and signals libraries, the instrumented tests compiled
         working-directory: sdk/android
         run: ./gradlew --console=plain :replay-core:test :signals-core:test :replay:assembleRelease :signals:assembleRelease :replay:compileDebugAndroidTestKotlin
+
+  # The Flutter plugin's Dart code: the analyzer and the unit tests, then the example app's widget
+  # test, on the pinned Flutter release (sha256 checked). The plugin's native unit tests (Swift
+  # RunnerTests, Kotlin JUnit) run locally for now: project/kb/client-sdk-flutter/index.md.
+  flutter:
+    name: flutter (sdk/flutter)
+    needs: changes
+    if: needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install Flutter (release archive, sha256 checked)
+        env:
+          FLUTTER_VERSION: 3.47.0
+          FLUTTER_SHA256: 26cd99d3d94b1367e6b50535a18aeef0282c10a535bbe3ec493534dcdab75296
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/flutter.tar.xz" "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$FLUTTER_VERSION-stable.tar.xz"
+          echo "$FLUTTER_SHA256  $RUNNER_TEMP/flutter.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: flutter analyze, flutter test
+        working-directory: sdk/flutter/ouo11y_flutter
+        run: |
+          flutter --version
+          flutter pub get
+          (cd example && flutter pub get)
+          flutter analyze
+          flutter test
+      - name: the example app's widget test
+        working-directory: sdk/flutter/ouo11y_flutter/example
+        run: flutter test
 
   # Every relative link in tracked Markdown and HTML must resolve (ADR-0010). Offline:
   # external URLs are not fetched, so the job is fast and never flaky. Always runs.
