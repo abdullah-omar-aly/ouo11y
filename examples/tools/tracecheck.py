@@ -173,17 +173,28 @@ def check_traces(traces: dict[str, list[Span]], *, clients: list[str], backend_u
 
 def http_json(url: str, timeout: float = 15):
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read() or b"null")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        # Keep the server's reason (Tempo and Loki say why they answer 400) in the error.
+        e.msg = f"{e.msg}: {e.read(500).decode(errors='replace').strip()}"
+        raise
+
+
+# A minute of slack for a client clock behind the host's.
+CLOCK_SLACK = 60
 
 
 def tempo_search(tempo: str, q: str, start: int, end: int, limit: int = 1000) -> list[str]:
-    qs = urllib.parse.urlencode({"q": q, "start": start, "end": end, "limit": limit, "spss": 100})
+    # Ask from `start - CLOCK_SLACK`, the window the filter below keeps. Tempo 3 clamps `end` to now
+    # minus its query_end_cutoff (30 s) and answers 400 when that lands exactly on `start`, which a
+    # search 30 s after `start` hit; with the slack, start stays before the clamped end.
+    qs = urllib.parse.urlencode({"q": q, "start": start - CLOCK_SLACK, "end": end, "limit": limit, "spss": 100})
     doc = http_json(f"{tempo}/api/search?{qs}")
-    # Tempo can return traces of the same blocks outside [start, end]: keep those that started in it
-    # (a minute of slack for a client clock behind the host's).
+    # Tempo can return traces of the same blocks outside [start, end]: keep those that started in it.
     return [t["traceID"].lower().rjust(32, "0") for t in (doc or {}).get("traces", [])
-            if start - 60 <= int(t.get("startTimeUnixNano", 0) or 0) / 1e9 <= end]
+            if start - CLOCK_SLACK <= int(t.get("startTimeUnixNano", 0) or 0) / 1e9 <= end]
 
 
 def fetch_traces(tempo: str, ids) -> dict[str, list[Span]]:

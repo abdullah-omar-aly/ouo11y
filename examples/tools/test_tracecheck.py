@@ -2,6 +2,7 @@
 
 import io
 import unittest
+import urllib.parse
 from contextlib import redirect_stdout
 
 import tracecheck as tc
@@ -91,6 +92,29 @@ class CheckTraces(unittest.TestCase):
         (s,) = tc.parse_trace(doc)
         self.assertEqual((s.trace_id, s.span_id, s.parent_id, s.kind, s.service, s.attrs["session.id"]),
                          ("000102030405060708090a0b0c0d0e0f", "0001020304050607", "08090a0b0c0d0e0f", "server", "demo-backend", "s"))
+
+
+class TempoSearch(unittest.TestCase):
+    def test_asks_from_the_slack_and_keeps_traces_that_started_in_the_window(self):
+        asked = []
+        start, end = 1_000_000, 1_000_100
+
+        def fake(url):
+            asked.append(urllib.parse.parse_qs(urllib.parse.urlsplit(url).query))
+            ns = lambda s: str(int(s * 1e9))
+            return {"traces": [{"traceID": "a1", "startTimeUnixNano": ns(start - 30)},
+                               {"traceID": "b2", "startTimeUnixNano": ns(start - 61)},
+                               {"traceID": "c3", "startTimeUnixNano": ns(end + 1)}]}
+
+        real, tc.http_json = tc.http_json, fake
+        try:
+            ids = tc.tempo_search("http://tempo", "{}", start, end)
+        finally:
+            tc.http_json = real
+        # Tempo 3 answers 400 when its clamped end (now - 30 s) equals start: start is sent a minute earlier.
+        self.assertEqual(asked[0]["start"], [str(start - tc.CLOCK_SLACK)])
+        self.assertEqual(asked[0]["end"], [str(end)])
+        self.assertEqual(ids, ["a1".rjust(32, "0")])
 
 
 if __name__ == "__main__":

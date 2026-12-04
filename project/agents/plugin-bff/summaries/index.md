@@ -8,3 +8,4 @@
 | [2026-11-30-kit-seek-players.md](2026-11-30-kit-seek-players.md) | `@ouo11y/kit`: one `Controls` bar, seekable `ReplayPlayer`/`VideoPlayer` (ref, marks), `RrwebPlayer` on `@rrweb/replay` fed as chunks arrive, `--ouo-player-*` theming |
 | [2026-12-04-kit-pilot-port.md](2026-12-04-kit-pilot-port.md) | What a pilot client's plugin had beyond the kit: `recordedActivity`/`activityMarks` (Sentry events in an `rrweb/2` recording), `chunkCache`, `examples/kit-player`, kb on what the pilot proved |
 | [2026-12-04-ouo-go-serve-chunk.md](2026-12-04-ouo-go-serve-chunk.md) | `ouogo.ServeChunk`: a `Muninn.Chunk` body written gzip'd when the client accepts it (a pilot client measured about 9x on `rrweb/2`) |
+| [2026-12-04-examples-tempo-400.md](2026-12-04-examples-tempo-400.md) | main's examples job: Tempo 3 answers 400 when its clamped search end equals start; `tempo_search` asks from start - 60 |
