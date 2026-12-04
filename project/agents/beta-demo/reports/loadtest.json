@@ -1,0 +1,851 @@
+{
+  "env": "beta-demo",
+  "started": "2026-12-04T18:17:52",
+  "stages": [
+    {
+      "users": 10,
+      "seconds": 180,
+      "flags": {},
+      "samples": [
+        {
+          "t": 33,
+          "locust": {
+            "users": 10,
+            "rps": 2.5,
+            "fail_ratio": 0.115,
+            "p95_ms": 2500,
+            "requests": 78,
+            "failures": 9
+          },
+          "collector": {
+            "spans accepted /s": 425.02,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 140.19,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 212.7,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 86.47
+          }
+        },
+        {
+          "t": 66,
+          "locust": {
+            "users": 10,
+            "rps": 2.1,
+            "fail_ratio": 0.103,
+            "p95_ms": 2700,
+            "requests": 136,
+            "failures": 14
+          },
+          "collector": {
+            "spans accepted /s": 131.45,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 43.0,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 129.31,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 84.69
+          }
+        },
+        {
+          "t": 99,
+          "locust": {
+            "users": 10,
+            "rps": 2.0,
+            "fail_ratio": 0.099,
+            "p95_ms": 2800,
+            "requests": 191,
+            "failures": 19
+          },
+          "collector": {
+            "spans accepted /s": 126.71,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 42.13,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 199.76,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 79.8
+          }
+        },
+        {
+          "t": 131,
+          "locust": {
+            "users": 10,
+            "rps": 1.9,
+            "fail_ratio": 0.098,
+            "p95_ms": 2800,
+            "requests": 245,
+            "failures": 24
+          },
+          "collector": {
+            "spans accepted /s": 130.03,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 41.8,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.38,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 81.79
+          }
+        },
+        {
+          "t": 163,
+          "locust": {
+            "users": 10,
+            "rps": 1.9,
+            "fail_ratio": 0.09,
+            "p95_ms": 2800,
+            "requests": 310,
+            "failures": 28
+          },
+          "collector": {
+            "spans accepted /s": 122.51,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 41.42,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 212.66,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 82.99
+          }
+        },
+        {
+          "t": 183,
+          "locust": {
+            "users": 10,
+            "rps": 1.9,
+            "fail_ratio": 0.089,
+            "p95_ms": 2800,
+            "requests": 350,
+            "failures": 31
+          },
+          "collector": {
+            "spans accepted /s": 137.22,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 45.38,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 224.06,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 80.43
+          }
+        }
+      ]
+    },
+    {
+      "users": 30,
+      "seconds": 300,
+      "flags": {
+        "imageSlowLoad": "5sec"
+      },
+      "samples": [
+        {
+          "t": 216,
+          "locust": {
+            "users": 30,
+            "rps": 2.7,
+            "fail_ratio": 0.09,
+            "p95_ms": 2700,
+            "requests": 569,
+            "failures": 51
+          },
+          "collector": {
+            "spans accepted /s": 233.4,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 82.47,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 215.69,
+            "replay queue size": 0.0,
+            "shop collector queue": 1.0,
+            "collector RSS MiB": 80.96
+          }
+        },
+        {
+          "t": 249,
+          "locust": {
+            "users": 30,
+            "rps": 3.0,
+            "fail_ratio": 0.098,
+            "p95_ms": 2700,
+            "requests": 746,
+            "failures": 73
+          },
+          "collector": {
+            "spans accepted /s": 248.47,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 88.02,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.38,
+            "replay queue size": 0.0,
+            "shop collector queue": 1.0,
+            "collector RSS MiB": 83.43
+          }
+        },
+        {
+          "t": 281,
+          "locust": {
+            "users": 30,
+            "rps": 3.4,
+            "fail_ratio": 0.095,
+            "p95_ms": 2700,
+            "requests": 958,
+            "failures": 91
+          },
+          "collector": {
+            "spans accepted /s": 232.85,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 84.03,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 215.48,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 81.41
+          }
+        },
+        {
+          "t": 313,
+          "locust": {
+            "users": 30,
+            "rps": 3.7,
+            "fail_ratio": 0.092,
+            "p95_ms": 2600,
+            "requests": 1167,
+            "failures": 107
+          },
+          "collector": {
+            "spans accepted /s": 277.1,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 98.05,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.4,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 82.61
+          }
+        },
+        {
+          "t": 346,
+          "locust": {
+            "users": 30,
+            "rps": 3.9,
+            "fail_ratio": 0.089,
+            "p95_ms": 2600,
+            "requests": 1357,
+            "failures": 121
+          },
+          "collector": {
+            "spans accepted /s": 293.57,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 101.4,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 215.26,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 75.62
+          }
+        },
+        {
+          "t": 379,
+          "locust": {
+            "users": 30,
+            "rps": 4.2,
+            "fail_ratio": 0.085,
+            "p95_ms": 2500,
+            "requests": 1570,
+            "failures": 134
+          },
+          "collector": {
+            "spans accepted /s": 258.76,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 93.25,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.4,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 80.06
+          }
+        },
+        {
+          "t": 411,
+          "locust": {
+            "users": 30,
+            "rps": 4.3,
+            "fail_ratio": 0.085,
+            "p95_ms": 2500,
+            "requests": 1778,
+            "failures": 151
+          },
+          "collector": {
+            "spans accepted /s": 280.09,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 99.07,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 226.42,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 80.75
+          }
+        },
+        {
+          "t": 443,
+          "locust": {
+            "users": 30,
+            "rps": 4.4,
+            "fail_ratio": 0.083,
+            "p95_ms": 2500,
+            "requests": 1956,
+            "failures": 163
+          },
+          "collector": {
+            "spans accepted /s": 269.47,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 95.6,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 244.65,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 80.47
+          }
+        },
+        {
+          "t": 476,
+          "locust": {
+            "users": 30,
+            "rps": 4.6,
+            "fail_ratio": 0.083,
+            "p95_ms": 2500,
+            "requests": 2154,
+            "failures": 178
+          },
+          "collector": {
+            "spans accepted /s": 290.19,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 103.91,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 225.86,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 78.48
+          }
+        },
+        {
+          "t": 486,
+          "locust": {
+            "users": 30,
+            "rps": 4.6,
+            "fail_ratio": 0.083,
+            "p95_ms": 2500,
+            "requests": 2214,
+            "failures": 183
+          },
+          "collector": {
+            "spans accepted /s": 282.14,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 99.57,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.41,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 78.69
+          }
+        }
+      ]
+    },
+    {
+      "users": 60,
+      "seconds": 300,
+      "flags": {
+        "paymentFailure": "50%",
+        "cartFailure": "25%"
+      },
+      "samples": [
+        {
+          "t": 519,
+          "locust": {
+            "users": 60,
+            "rps": 5.0,
+            "fail_ratio": 0.084,
+            "p95_ms": 2500,
+            "requests": 2598,
+            "failures": 217
+          },
+          "collector": {
+            "spans accepted /s": 395.94,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 138.33,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 218.92,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 76.86
+          }
+        },
+        {
+          "t": 551,
+          "locust": {
+            "users": 60,
+            "rps": 5.4,
+            "fail_ratio": 0.084,
+            "p95_ms": 2500,
+            "requests": 2983,
+            "failures": 252
+          },
+          "collector": {
+            "spans accepted /s": 440.55,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 155.33,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.38,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 78.12
+          }
+        },
+        {
+          "t": 584,
+          "locust": {
+            "users": 60,
+            "rps": 5.7,
+            "fail_ratio": 0.088,
+            "p95_ms": 2400,
+            "requests": 3333,
+            "failures": 292
+          },
+          "collector": {
+            "spans accepted /s": 413.54,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 148.31,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 218.85,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 79.03
+          }
+        },
+        {
+          "t": 616,
+          "locust": {
+            "users": 60,
+            "rps": 6.1,
+            "fail_ratio": 0.091,
+            "p95_ms": 2400,
+            "requests": 3738,
+            "failures": 341
+          },
+          "collector": {
+            "spans accepted /s": 374.47,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 135.36,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.43,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 76.33
+          }
+        },
+        {
+          "t": 649,
+          "locust": {
+            "users": 60,
+            "rps": 6.3,
+            "fail_ratio": 0.091,
+            "p95_ms": 2400,
+            "requests": 4094,
+            "failures": 374
+          },
+          "collector": {
+            "spans accepted /s": 413.32,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 146.46,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 218.82,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 79.84
+          }
+        },
+        {
+          "t": 681,
+          "locust": {
+            "users": 60,
+            "rps": 6.6,
+            "fail_ratio": 0.094,
+            "p95_ms": 2400,
+            "requests": 4499,
+            "failures": 421
+          },
+          "collector": {
+            "spans accepted /s": 425.64,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 152.69,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 249.11,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 80.64
+          }
+        },
+        {
+          "t": 714,
+          "locust": {
+            "users": 60,
+            "rps": 6.9,
+            "fail_ratio": 0.094,
+            "p95_ms": 2400,
+            "requests": 4897,
+            "failures": 462
+          },
+          "collector": {
+            "spans accepted /s": 411.78,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 148.56,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 230.29,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 78.22
+          }
+        },
+        {
+          "t": 746,
+          "locust": {
+            "users": 60,
+            "rps": 7.1,
+            "fail_ratio": 0.095,
+            "p95_ms": 2400,
+            "requests": 5270,
+            "failures": 499
+          },
+          "collector": {
+            "spans accepted /s": 405.8,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 146.04,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 249.11,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 82.14
+          }
+        },
+        {
+          "t": 779,
+          "locust": {
+            "users": 60,
+            "rps": 7.3,
+            "fail_ratio": 0.096,
+            "p95_ms": 140,
+            "requests": 5692,
+            "failures": 545
+          },
+          "collector": {
+            "spans accepted /s": 410.86,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 146.86,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 230.28,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 78.9
+          }
+        },
+        {
+          "t": 789,
+          "locust": {
+            "users": 60,
+            "rps": 7.4,
+            "fail_ratio": 0.095,
+            "p95_ms": 160,
+            "requests": 5836,
+            "failures": 556
+          },
+          "collector": {
+            "spans accepted /s": 439.79,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 156.18,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.47,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 76.56
+          }
+        }
+      ]
+    },
+    {
+      "users": 60,
+      "seconds": 180,
+      "flags": {
+        "paymentFailure": "off",
+        "cartFailure": "off",
+        "imageSlowLoad": "off"
+      },
+      "samples": [
+        {
+          "t": 822,
+          "locust": {
+            "users": 60,
+            "rps": 7.6,
+            "fail_ratio": 0.093,
+            "p95_ms": 360,
+            "requests": 6245,
+            "failures": 581
+          },
+          "collector": {
+            "spans accepted /s": 517.83,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 178.7,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 218.85,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 76.34
+          }
+        },
+        {
+          "t": 854,
+          "locust": {
+            "users": 60,
+            "rps": 7.8,
+            "fail_ratio": 0.092,
+            "p95_ms": 2400,
+            "requests": 6630,
+            "failures": 611
+          },
+          "collector": {
+            "spans accepted /s": 612.84,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 207.25,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 142.45,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 76.86
+          }
+        },
+        {
+          "t": 887,
+          "locust": {
+            "users": 60,
+            "rps": 8.0,
+            "fail_ratio": 0.092,
+            "p95_ms": 2400,
+            "requests": 7053,
+            "failures": 647
+          },
+          "collector": {
+            "spans accepted /s": 649.87,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 214.12,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 218.83,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 78.6
+          }
+        },
+        {
+          "t": 920,
+          "locust": {
+            "users": 60,
+            "rps": 8.1,
+            "fail_ratio": 0.09,
+            "p95_ms": 2500,
+            "requests": 7473,
+            "failures": 672
+          },
+          "collector": {
+            "spans accepted /s": 662.89,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 223.08,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 249.06,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 79.82
+          }
+        },
+        {
+          "t": 953,
+          "locust": {
+            "users": 60,
+            "rps": 8.3,
+            "fail_ratio": 0.089,
+            "p95_ms": 2500,
+            "requests": 7883,
+            "failures": 701
+          },
+          "collector": {
+            "spans accepted /s": 644.38,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 218.41,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 230.26,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 73.04
+          }
+        },
+        {
+          "t": 972,
+          "locust": {
+            "users": 60,
+            "rps": 8.4,
+            "fail_ratio": 0.089,
+            "p95_ms": 2500,
+            "requests": 8114,
+            "failures": 719
+          },
+          "collector": {
+            "spans accepted /s": 598.51,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 207.33,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 141.58,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 80.53
+          }
+        }
+      ]
+    },
+    {
+      "users": 0,
+      "seconds": 120,
+      "flags": {},
+      "samples": [
+        {
+          "t": 1010,
+          "locust": {
+            "users": 0,
+            "rps": 8.4,
+            "fail_ratio": 0.089,
+            "p95_ms": 2500,
+            "requests": 8152,
+            "failures": 723
+          },
+          "collector": {
+            "spans accepted /s": 183.44,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 52.78,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 231.06,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 82.48
+          }
+        },
+        {
+          "t": 1042,
+          "locust": {
+            "users": 0,
+            "rps": 8.4,
+            "fail_ratio": 0.089,
+            "p95_ms": 2500,
+            "requests": 8152,
+            "failures": 723
+          },
+          "collector": {
+            "spans accepted /s": 0.93,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 0.24,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 248.97,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 78.75
+          }
+        },
+        {
+          "t": 1075,
+          "locust": {
+            "users": 0,
+            "rps": 8.4,
+            "fail_ratio": 0.089,
+            "p95_ms": 2500,
+            "requests": 8152,
+            "failures": 723
+          },
+          "collector": {
+            "spans accepted /s": 1.02,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 0.24,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 230.14,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 77.36
+          }
+        },
+        {
+          "t": 1100,
+          "locust": {
+            "users": 0,
+            "rps": 8.4,
+            "fail_ratio": 0.089,
+            "p95_ms": 2500,
+            "requests": 8152,
+            "failures": 723
+          },
+          "collector": {
+            "spans accepted /s": 0.93,
+            "spans refused /s": 0.0,
+            "log records accepted /s": 0.24,
+            "log records refused /s": 0.0,
+            "metric points accepted /s": 249.0,
+            "replay queue size": 0.0,
+            "shop collector queue": 0.0,
+            "collector RSS MiB": 77.52
+          }
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "sessions started": 365.0,
+    "exceptions": 24.0,
+    "web vitals": 2109.0,
+    "replay chunks": 440.0
+  },
+  "docker_peak": {
+    "frontend-proxy": {
+      "mem": "40.9MiB",
+      "cpu": "8.34%"
+    },
+    "frontend": {
+      "mem": "140.8MiB",
+      "cpu": "5.62%"
+    },
+    "otel-collector": {
+      "mem": "135MiB",
+      "cpu": "3.94%"
+    },
+    "load-generator": {
+      "mem": "1.458GiB",
+      "cpu": "50.97%"
+    },
+    "ouo-beta-demo-muninn-1": {
+      "mem": "22.88MiB",
+      "cpu": "0.05%"
+    },
+    "ouo-beta-demo-otel-collector-1": {
+      "mem": "61.99MiB",
+      "cpu": "1.46%"
+    },
+    "ouo-beta-demo-mimir-1": {
+      "mem": "184.8MiB",
+      "cpu": "0.21%"
+    },
+    "ouo-beta-demo-loki-1": {
+      "mem": "273.7MiB",
+      "cpu": "0.44%"
+    },
+    "ouo-beta-demo-tempo-1": {
+      "mem": "455.8MiB",
+      "cpu": "0.61%"
+    }
+  },
+  "ended": "2026-12-04T18:36:15"
+}

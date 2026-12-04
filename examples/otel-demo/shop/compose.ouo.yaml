@@ -1,0 +1,53 @@
+# Overrides for the OpenTelemetry Demo 3.1.0 compose.yaml (core services only) so the
+# shop runs on ouo. Used by ../scripts/shop.sh; see ../README.md.
+#
+# - otel-collector: exports to ouo-collector (otelcol-config-ouo.yml).
+# - frontend: built from the patched source (patches/frontend.patch): @ouo11y/browser.
+# - frontend-proxy: the released image with the patched Envoy template mounted: /ouo/ ->
+#   ouo-collector, the first-party ingest path the browser and the React Native app use.
+# Images are pinned to 3.1.0 (the upstream .env says DEMO_VERSION=latest).
+
+services:
+  otel-collector:
+    volumes:
+      - ${OUO_SHOP_DIR:?OUO_SHOP_DIR}/otelcol-config-ouo.yml:/etc/otelcol-config-extras.yml:ro
+    environment:
+      - OUO_OTLP_ENDPOINT=http://${OUO_COLLECTOR:?OUO_COLLECTOR}:4318
+      - OUO_PROJECT_ID=${OUO_PROJECT_ID:-demo}
+      - OUO_PROJECT_TOKEN=${OUO_PROJECT_TOKEN:-pt_dev_demo_0000000000000000}
+    networks: [default, ouo]
+
+  frontend:
+    image: ouo-otel-demo:3.1.0-frontend
+    environment:
+      - OUO_BROWSER_ENDPOINT=/ouo
+      - OUO_PROJECT_ID=${OUO_PROJECT_ID:-demo}
+      - OUO_PROJECT_TOKEN=${OUO_PROJECT_TOKEN:-pt_dev_demo_0000000000000000}
+      - OUO_REPLAY_RATE=${OUO_REPLAY_RATE:-1}
+
+  frontend-proxy:
+    volumes:
+      - ${OUO_UPSTREAM_DIR:?OUO_UPSTREAM_DIR}/src/frontend-proxy/envoy.tmpl.yaml:/home/envoy/envoy.tmpl.yaml:ro
+    environment:
+      - OUO_COLLECTOR_HOST=${OUO_COLLECTOR:?OUO_COLLECTOR}
+      - OUO_COLLECTOR_PORT=4318
+    networks: [default, ouo]
+
+  # Locust with the patched locustfile (patches/load-generator.patch: a browser checkout task).
+  # LOCUST_USERS and the user weights set the starting mix; scripts/loadtest.py changes the
+  # number of users at run time through Locust's web API.
+  load-generator:
+    volumes:
+      - ${OUO_UPSTREAM_DIR:?OUO_UPSTREAM_DIR}/src/load-generator/locustfile.py:/usr/src/app/locustfile.py:ro
+    environment:
+      - LOCUST_USERS=${LOCUST_USERS:-5}
+      - LOCUST_BROWSER_USER_WEIGHT=${LOCUST_BROWSER_USER_WEIGHT:-1}
+      - LOCUST_HTTP_USER_WEIGHT=${LOCUST_HTTP_USER_WEIGHT:-9}
+
+# The ouo env's network: the shop's collector and Envoy reach ouo-collector by its
+# container name (ouo-<env>-otel-collector-1), which the shop's own otel-collector
+# service name cannot shadow.
+networks:
+  ouo:
+    external: true
+    name: ${OUO_NETWORK:?OUO_NETWORK}

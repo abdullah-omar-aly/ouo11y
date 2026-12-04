@@ -19,3 +19,4 @@ MVP-era knowledge is in [kb-archive](../kb-archive/index.md). It was mostly writ
 | [rum-api-retirement/](rum-api-retirement/index.md) | What `services/rum-api` still held before its deletion on 2026-11-15 (debug files, erasure audit log) and where each duty went (ADR-0026) |
 | [ci/](ci/index.md) | How the GitHub Actions workflows run: every job on GitHub-hosted runners since the repo went public, and why the self-hosted ones no longer serve it |
 | [sentry-bridge/](sentry-bridge/index.md) | Putting a production Sentry DSN behind the bridge: what the SDK does in each failure, why `passthrough_upstream` and a fallback proxy matter, the mirror fan-out to a second Sentry, and its measured overhead (ADR-0028) |
+| [demo/](demo/index.md) | The beta demo: the OpenTelemetry Demo as its shop and the map of every ouo feature to the client that shows it, with the gaps |

@@ -1,0 +1,29 @@
+# Loaded after the OTel Demo's otelcol-config.yml (in place of its empty extras file).
+# The shop's backend telemetry (traces, metrics, logs) goes to ouo-collector, the edge
+# of the ouo stack, with the project credential. Lists replace, they do not merge, so
+# each pipeline names all its exporters. The OTel Demo's own observability stack
+# (Jaeger, Prometheus, OpenSearch, Grafana) is not started: ouo's replaces it.
+extensions:
+  basicauth/ouo:
+    client_auth:
+      username: ${env:OUO_PROJECT_ID}
+      password: ${env:OUO_PROJECT_TOKEN}
+
+exporters:
+  otlp_http/ouo:
+    endpoint: ${env:OUO_OTLP_ENDPOINT}
+    auth:
+      authenticator: basicauth/ouo
+    compression: gzip
+    sending_queue:
+      queue_size: 5000
+
+service:
+  extensions: [basicauth/ouo]
+  pipelines:
+    traces:
+      exporters: [span_metrics, otlp_http/ouo]
+    metrics:
+      exporters: [otlp_http/ouo]
+    logs:
+      exporters: [otlp_http/ouo]

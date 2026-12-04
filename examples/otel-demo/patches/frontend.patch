@@ -1,0 +1,460 @@
+diff --git a/src/frontend-proxy/envoy.tmpl.yaml b/src/frontend-proxy/envoy.tmpl.yaml
+index 7fbe8ac..b4ca110 100644
+--- a/src/frontend-proxy/envoy.tmpl.yaml
++++ b/src/frontend-proxy/envoy.tmpl.yaml
+@@ -40,6 +40,10 @@ static_resources:
+                           redirect: { path_redirect: "/loadgen/" }
+                         - match: { prefix: "/loadgen/" }
+                           route: { cluster: loadgen, prefix_rewrite: "/" }
++                        # ouo: first-party ingest path for @ouo11y/browser and @ouo11y/react-native,
++                        # forwarded to ouo-collector (OTLP/HTTP, project credential in Authorization).
++                        - match: { prefix: "/ouo/" }
++                          route: { cluster: ouo_collector, prefix_rewrite: "/", timeout: 30s }
+                         - match: { prefix: "/otlp-http/" }
+                           route:
+                             {
+@@ -183,6 +187,19 @@ static_resources:
+                     socket_address:
+                       address: ${OTEL_COLLECTOR_HOST}
+                       port_value: ${OTEL_COLLECTOR_PORT_GRPC}
++    - name: ouo_collector
++      type: STRICT_DNS
++      lb_policy: ROUND_ROBIN
++      typed_dns_resolver_config: *dns_resolver
++      load_assignment:
++        cluster_name: ouo_collector
++        endpoints:
++          - lb_endpoints:
++              - endpoint:
++                  address:
++                    socket_address:
++                      address: ${OUO_COLLECTOR_HOST}
++                      port_value: ${OUO_COLLECTOR_PORT}
+     - name: opentelemetry_collector_http
+       type: STRICT_DNS
+       lb_policy: ROUND_ROBIN
+diff --git a/src/frontend/gateways/Api.gateway.ts b/src/frontend/gateways/Api.gateway.ts
+index 5cb8ee8..208ba32 100644
+--- a/src/frontend/gateways/Api.gateway.ts
++++ b/src/frontend/gateways/Api.gateway.ts
+@@ -4,9 +4,7 @@
+ import { Ad, Address, Cart, CartItem, Money, PlaceOrderRequest, Product } from '../protos/demo';
+ import { IProductCart, IProductCartItem, IProductCheckout } from '../types/Cart';
+ import request from '../utils/Request';
+-import { AttributeNames } from '../utils/enums/AttributeNames';
+ import SessionGateway from './Session.gateway';
+-import { context, propagation } from "@opentelemetry/api";
+ 
+ const { userId } = SessionGateway.getSession();
+ 
+@@ -93,29 +91,6 @@ const Apis = () => ({
+   },
+ });
+ 
+-/**
+- * Extends all the API calls to set baggage automatically.
+- */
+-const ApiGateway = new Proxy(Apis(), {
+-  get(target, prop, receiver) {
+-    const originalFunction = Reflect.get(target, prop, receiver);
+-
+-    if (typeof originalFunction !== 'function') {
+-      return originalFunction;
+-    }
+-
+-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+-    return function (...args: any[]) {
+-      const baggage = propagation.getActiveBaggage() || propagation.createBaggage();
+-      const newBaggage = baggage
+-        .setEntry(AttributeNames.SESSION_ID, { value: userId })
+-        .setEntry(AttributeNames.ENDUSER_ID, { value: userId });
+-      const newContext = propagation.setBaggage(context.active(), newBaggage);
+-      return context.with(newContext, () => {
+-        return Reflect.apply(originalFunction, undefined, args);
+-      });
+-    };
+-  },
+-});
++const ApiGateway = Apis();
+ 
+ export default ApiGateway;
+diff --git a/src/frontend/package-lock.json b/src/frontend/package-lock.json
+index 0941459..cd83377 100644
+--- a/src/frontend/package-lock.json
++++ b/src/frontend/package-lock.json
+@@ -36,6 +36,7 @@
+         "@opentelemetry/sdk-trace-node": "2.11.0",
+         "@opentelemetry/sdk-trace-web": "2.11.0",
+         "@opentelemetry/semantic-conventions": "1.43.0",
++        "@ouo11y/browser": "0.4.1",
+         "@tanstack/react-query": "5.102.8",
+         "cookies-next": "6.1.1",
+         "currency-symbol-map": "5.1.0",
+@@ -3215,6 +3216,40 @@
+         "@opentelemetry/api": "^1.1.0"
+       }
+     },
++    "node_modules/@ouo11y/browser": {
++      "version": "0.4.1",
++      "resolved": "https://registry.npmjs.org/@ouo11y/browser/-/browser-0.4.1.tgz",
++      "integrity": "sha512-3psFZptnii8lO8fNpJYw6Tu4hW1YIUCeYbcZBr902NXRoPJ4KA+JVjHXVgjp6EcCS7FQ0wUOlOHI5pR4qJ7gPQ==",
++      "license": "Apache-2.0",
++      "dependencies": {
++        "@opentelemetry/api": "^1.9.1",
++        "@opentelemetry/api-logs": "0.222.0",
++        "@opentelemetry/core": "^2.11.0",
++        "@opentelemetry/instrumentation": "0.222.0",
++        "@opentelemetry/instrumentation-fetch": "0.222.0",
++        "@opentelemetry/instrumentation-xml-http-request": "0.222.0",
++        "@opentelemetry/opentelemetry-browser-detector": "0.222.0",
++        "@opentelemetry/otlp-transformer": "0.222.0",
++        "@opentelemetry/resources": "^2.11.0",
++        "@opentelemetry/sdk-logs": "0.222.0",
++        "@opentelemetry/sdk-trace-base": "^2.11.0",
++        "@opentelemetry/sdk-trace-web": "^2.11.0",
++        "@opentelemetry/semantic-conventions": "^1.43.0",
++        "rrweb": "^2.1.7",
++        "web-vitals": "^6.2.3"
++      },
++      "engines": {
++        "node": ">=24"
++      },
++      "peerDependencies": {
++        "react": ">=16.8"
++      },
++      "peerDependenciesMeta": {
++        "react": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/@pinojs/redact": {
+       "version": "0.4.0",
+       "resolved": "https://registry.npmjs.org/@pinojs/redact/-/redact-0.4.0.tgz",
+@@ -3288,6 +3323,18 @@
+       "integrity": "sha512-oOAWABowe8EAbMyWKM0tYDKi8Yaox52D+HWZhAIJqQXbqe0xI/GV7FhLWqlEKreMkfDjshR5FKgi3mnle0h6Eg==",
+       "license": "BSD-3-Clause"
+     },
++    "node_modules/@rrweb/types": {
++      "version": "2.3.1",
++      "resolved": "https://registry.npmjs.org/@rrweb/types/-/types-2.3.1.tgz",
++      "integrity": "sha512-vgDUX6CTYxIqoohTC7HPNz+PonGxoajlinqt0NrltvZRtZ2lmRPPDDe8mj6V6KqpwnNuMIXCRFsG1kTwxKLwMQ==",
++      "license": "MIT"
++    },
++    "node_modules/@rrweb/utils": {
++      "version": "2.3.1",
++      "resolved": "https://registry.npmjs.org/@rrweb/utils/-/utils-2.3.1.tgz",
++      "integrity": "sha512-04LX4JftJAtwF3wYU1M9OGKvDO0Rky/rKCRBS1UZCkszFadzzXY8gZImj7bmKxWyUWP9pz8Z0hc0yT8VPYA0fQ==",
++      "license": "MIT"
++    },
+     "node_modules/@rtsao/scc": {
+       "version": "1.1.0",
+       "resolved": "https://registry.npmjs.org/@rtsao/scc/-/scc-1.1.0.tgz",
+@@ -3356,6 +3403,12 @@
+         "@types/node": "*"
+       }
+     },
++    "node_modules/@types/css-font-loading-module": {
++      "version": "0.0.7",
++      "resolved": "https://registry.npmjs.org/@types/css-font-loading-module/-/css-font-loading-module-0.0.7.tgz",
++      "integrity": "sha512-nl09VhutdjINdWyXxHWN/w9zlNCfr60JUqJbd24YXUuCwgeL0TpFSdElCwb6cxfB6ybE19Gjj4g0jsgkXxKv1Q==",
++      "license": "MIT"
++    },
+     "node_modules/@types/estree": {
+       "version": "1.0.9",
+       "resolved": "https://registry.npmjs.org/@types/estree/-/estree-1.0.9.tgz",
+@@ -4300,6 +4353,12 @@
+         "win32"
+       ]
+     },
++    "node_modules/@xstate/fsm": {
++      "version": "1.6.5",
++      "resolved": "https://registry.npmjs.org/@xstate/fsm/-/fsm-1.6.5.tgz",
++      "integrity": "sha512-b5o1I6aLNeYlU/3CPlj/Z91ybk1gUsKT+5NAJI+2W4UjvS5KLG28K9v5UvNoFVjHV8PajVZ00RH3vnjyQO7ZAw==",
++      "license": "MIT"
++    },
+     "node_modules/acorn": {
+       "version": "8.17.0",
+       "resolved": "https://registry.npmjs.org/acorn/-/acorn-8.17.0.tgz",
+@@ -4724,6 +4783,15 @@
+         "node": "18 || 20 || >=22"
+       }
+     },
++    "node_modules/base64-arraybuffer": {
++      "version": "1.0.2",
++      "resolved": "https://registry.npmjs.org/base64-arraybuffer/-/base64-arraybuffer-1.0.2.tgz",
++      "integrity": "sha512-I3yl4r9QB5ZRY3XuJVEPfc2XhZO6YweFPI+UovAzn+8/hb3oJ6lnysaFcjVpkCPfVWFUDvoZ8kmVDP7WyRtYtQ==",
++      "license": "MIT",
++      "engines": {
++        "node": ">= 0.6.0"
++      }
++    },
+     "node_modules/base64-js": {
+       "version": "1.5.1",
+       "resolved": "https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz",
+@@ -8699,6 +8767,12 @@
+         "node": ">=16 || 14 >=14.17"
+       }
+     },
++    "node_modules/mitt": {
++      "version": "3.0.1",
++      "resolved": "https://registry.npmjs.org/mitt/-/mitt-3.0.1.tgz",
++      "integrity": "sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw==",
++      "license": "MIT"
++    },
+     "node_modules/module-details-from-path": {
+       "version": "1.0.4",
+       "resolved": "https://registry.npmjs.org/module-details-from-path/-/module-details-from-path-1.0.4.tgz",
+@@ -9790,6 +9864,40 @@
+         "url": "https://github.com/sponsors/isaacs"
+       }
+     },
++    "node_modules/rrdom": {
++      "version": "2.3.1",
++      "resolved": "https://registry.npmjs.org/rrdom/-/rrdom-2.3.1.tgz",
++      "integrity": "sha512-1Dm8Mbeal8zLkb6gsIILYWS0MhtkrW+W8AHXdIcQ4CdVxr5p7L0ubTVxGXm69oWb2BHIxoF7bveba6xPRR44qA==",
++      "license": "MIT",
++      "dependencies": {
++        "rrweb-snapshot": "^2.3.1"
++      }
++    },
++    "node_modules/rrweb": {
++      "version": "2.3.1",
++      "resolved": "https://registry.npmjs.org/rrweb/-/rrweb-2.3.1.tgz",
++      "integrity": "sha512-Z17eHhVeotKyqKNe6TC5QU7yGanF0G1zd1mfCgbmb1j2o2iNru0/Hy87XIsFFce9PQ1TxpWsDwEgohQ3aeFmJw==",
++      "license": "MIT",
++      "dependencies": {
++        "@rrweb/types": "^2.3.1",
++        "@rrweb/utils": "^2.3.1",
++        "@types/css-font-loading-module": "0.0.7",
++        "@xstate/fsm": "^1.4.0",
++        "base64-arraybuffer": "^1.0.1",
++        "mitt": "^3.0.0",
++        "rrdom": "^2.3.1",
++        "rrweb-snapshot": "^2.3.1"
++      }
++    },
++    "node_modules/rrweb-snapshot": {
++      "version": "2.3.1",
++      "resolved": "https://registry.npmjs.org/rrweb-snapshot/-/rrweb-snapshot-2.3.1.tgz",
++      "integrity": "sha512-2QY3s44erRBvX0gxJ3KnMHJ2IKwH0OJb+QEfL/lCvcoPz05EPgqbrfAzPPBMo0leNQxyzP2sB6VvSHUkfR1uNg==",
++      "license": "MIT",
++      "dependencies": {
++        "postcss": "^8.5.32"
++      }
++    },
+     "node_modules/run-parallel": {
+       "version": "1.2.0",
+       "resolved": "https://registry.npmjs.org/run-parallel/-/run-parallel-1.2.0.tgz",
+@@ -11154,6 +11262,12 @@
+         "node": ">= 8"
+       }
+     },
++    "node_modules/web-vitals": {
++      "version": "6.2.3",
++      "resolved": "https://registry.npmjs.org/web-vitals/-/web-vitals-6.2.3.tgz",
++      "integrity": "sha512-Dmy+vdO1UPMqXiAtZSNayhl4f794Bxfd94W4HIj2HlYtczEQfEOon969memlcpcHrTuOKLa5baFjX7WbgmOq+A==",
++      "license": "Apache-2.0"
++    },
+     "node_modules/which": {
+       "version": "2.0.2",
+       "resolved": "https://registry.npmjs.org/which/-/which-2.0.2.tgz",
+diff --git a/src/frontend/package.json b/src/frontend/package.json
+index a0476b8..13a7504 100644
+--- a/src/frontend/package.json
++++ b/src/frontend/package.json
+@@ -39,6 +39,7 @@
+     "@opentelemetry/sdk-trace-node": "2.11.0",
+     "@opentelemetry/sdk-trace-web": "2.11.0",
+     "@opentelemetry/semantic-conventions": "1.43.0",
++    "@ouo11y/browser": "0.4.1",
+     "@tanstack/react-query": "5.102.8",
+     "cookies-next": "6.1.1",
+     "currency-symbol-map": "5.1.0",
+diff --git a/src/frontend/pages/_app.tsx b/src/frontend/pages/_app.tsx
+index 67ee8b1..b3bb85c 100755
+--- a/src/frontend/pages/_app.tsx
++++ b/src/frontend/pages/_app.tsx
+@@ -4,6 +4,9 @@
+ import '../styles/globals.css';
+ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+ import App, { AppContext, AppProps } from 'next/app';
++import { useEffect } from 'react';
++import { useRouter } from 'next/router';
++import { trackNavigation } from '@ouo11y/browser';
+ import CurrencyProvider from '../providers/Currency.provider';
+ import CartProvider from '../providers/Cart.provider';
+ import { ThemeProvider } from 'styled-components';
+@@ -20,6 +23,10 @@ declare global {
+       NEXT_PUBLIC_OTEL_SERVICE_NAME?: string;
+       NEXT_PUBLIC_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?: string;
+       IS_SYNTHETIC_REQUEST?: string;
++      NEXT_PUBLIC_OUO_ENDPOINT?: string;
++      NEXT_PUBLIC_OUO_PROJECT_ID?: string;
++      NEXT_PUBLIC_OUO_PROJECT_TOKEN?: string;
++      NEXT_PUBLIC_OUO_REPLAY_RATE?: string;
+     };
+   }
+ }
+@@ -59,6 +66,12 @@ if (typeof window !== 'undefined') {
+ const queryClient = new QueryClient();
+ 
+ function MyApp({ Component, pageProps }: AppProps) {
++  // ouo: name each view by its route template (/product/[productId]), not its URL.
++  const router = useRouter();
++  useEffect(() => {
++    trackNavigation(router.pathname);
++  }, [router.pathname, router.asPath]);
++
+   return (
+     <ThemeProvider theme={Theme}>
+       <OpenFeatureProvider>
+diff --git a/src/frontend/pages/_document.tsx b/src/frontend/pages/_document.tsx
+index 8a68bc0..f343c18 100644
+--- a/src/frontend/pages/_document.tsx
++++ b/src/frontend/pages/_document.tsx
+@@ -5,7 +5,7 @@ import Document, { DocumentContext, Html, Head, Main, NextScript } from 'next/do
+ import { ServerStyleSheet } from 'styled-components';
+ import {context, propagation} from "@opentelemetry/api";
+ 
+-const { ENV_PLATFORM, WEB_OTEL_SERVICE_NAME, PUBLIC_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_COLLECTOR_HOST} = process.env;
++const { ENV_PLATFORM, WEB_OTEL_SERVICE_NAME, PUBLIC_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_COLLECTOR_HOST, OUO_BROWSER_ENDPOINT, OUO_PROJECT_ID, OUO_PROJECT_TOKEN, OUO_REPLAY_RATE } = process.env;
+ 
+ export default class MyDocument extends Document<{ envString: string }> {
+   static async getInitialProps(ctx: DocumentContext) {
+@@ -32,6 +32,10 @@ export default class MyDocument extends Document<{ envString: string }> {
+           NEXT_PUBLIC_OTEL_SERVICE_NAME: '${WEB_OTEL_SERVICE_NAME}',
+           NEXT_PUBLIC_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '${otlpTracesEndpoint}',
+           IS_SYNTHETIC_REQUEST: '${isSyntheticRequest}',
++          NEXT_PUBLIC_OUO_ENDPOINT: '${OUO_BROWSER_ENDPOINT || '/ouo'}',
++          NEXT_PUBLIC_OUO_PROJECT_ID: '${OUO_PROJECT_ID || 'demo'}',
++          NEXT_PUBLIC_OUO_PROJECT_TOKEN: '${OUO_PROJECT_TOKEN || 'pt_dev_demo_0000000000000000'}',
++          NEXT_PUBLIC_OUO_REPLAY_RATE: '${OUO_REPLAY_RATE || '1'}',
+         };`;
+       return {
+         ...initialProps,
+diff --git a/src/frontend/utils/Request.ts b/src/frontend/utils/Request.ts
+index e4a2c65..42f0d29 100644
+--- a/src/frontend/utils/Request.ts
++++ b/src/frontend/utils/Request.ts
+@@ -1,6 +1,8 @@
+ // Copyright The OpenTelemetry Authors
+ // SPDX-License-Identifier: Apache-2.0
+ 
++import { recordException } from '@ouo11y/browser';
++
+ interface IRequestParams {
+   url: string;
+   body?: object;
+@@ -36,7 +38,10 @@ const request = async <T>({
+   }
+ 
+   if (!response.ok) {
+-    throw new Error(data?.error || `Request failed with status ${response.status}`);
++    const error = new Error(data?.error || `Request failed with status ${response.status}`);
++    // ouo: a failed API call the shopper sees is a handled error in their session.
++    recordException(error, { 'http.response.status_code': response.status, 'url.path': url });
++    throw error;
+   }
+ 
+   return data as T;
+diff --git a/src/frontend/utils/telemetry/FrontendTracer.ts b/src/frontend/utils/telemetry/FrontendTracer.ts
+index f5f0baa..f4d1877 100644
+--- a/src/frontend/utils/telemetry/FrontendTracer.ts
++++ b/src/frontend/utils/telemetry/FrontendTracer.ts
+@@ -1,72 +1,37 @@
+ // Copyright The OpenTelemetry Authors
+ // SPDX-License-Identifier: Apache-2.0
++// Modified for the ouo11y demo: the browser telemetry is @ouo11y/browser (sessions, errors,
++// web vitals, clicks, fetch spans with traceparent, rrweb replay) instead of a bare
++// WebTracerProvider. It exports to the same-origin path /ouo, which the frontend-proxy
++// forwards to ouo-collector.
+ 
+-import { CompositePropagator, W3CBaggagePropagator, W3CTraceContextPropagator } from '@opentelemetry/core';
+-import { WebTracerProvider } from '@opentelemetry/sdk-trace-web';
+-import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
+-import { registerInstrumentations } from '@opentelemetry/instrumentation';
+-import { getWebAutoInstrumentations } from '@opentelemetry/auto-instrumentations-web';
+-import { resourceFromAttributes, detectResources } from '@opentelemetry/resources';
+-import { browserDetector } from '@opentelemetry/opentelemetry-browser-detector';
+-import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
+-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
+-import { SessionIdProcessor } from './SessionIdProcessor';
++import { init, setGlobalAttributes, setUser } from '@ouo11y/browser';
++import SessionGateway from '../../gateways/Session.gateway';
+ 
+ const {
+   NEXT_PUBLIC_OTEL_SERVICE_NAME = '',
+-  NEXT_PUBLIC_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT = '',
++  NEXT_PUBLIC_OUO_ENDPOINT = '',
++  NEXT_PUBLIC_OUO_PROJECT_ID = '',
++  NEXT_PUBLIC_OUO_PROJECT_TOKEN = '',
++  NEXT_PUBLIC_OUO_REPLAY_RATE = '',
+   IS_SYNTHETIC_REQUEST = '',
+ } = typeof window !== 'undefined' ? window.ENV : {};
+ 
+ const FrontendTracer = async () => {
+-  const { ZoneContextManager } = await import('@opentelemetry/context-zone');
+-
+-  let resource = resourceFromAttributes({
+-    [ATTR_SERVICE_NAME]: NEXT_PUBLIC_OTEL_SERVICE_NAME,
+-  });
+-  const detectedResources = detectResources({detectors: [browserDetector]});
+-  resource = resource.merge(detectedResources);
+-
+-  const provider = new WebTracerProvider({
+-    resource,
+-    spanProcessors: [
+-      new SessionIdProcessor(),
+-      new BatchSpanProcessor(
+-          new OTLPTraceExporter({
+-            url: NEXT_PUBLIC_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || 'http://localhost:4318/v1/traces',
+-          }),
+-          {
+-            scheduledDelayMillis: 500,
+-          }
+-      ),
+-    ],
+-  });
+-
+-  const contextManager = new ZoneContextManager();
+-
+-  provider.register({
+-    contextManager,
+-    propagator: new CompositePropagator({
+-      propagators: [
+-        new W3CBaggagePropagator(),
+-        new W3CTraceContextPropagator()],
+-    }),
+-  });
+-
+-  registerInstrumentations({
+-    tracerProvider: provider,
+-    instrumentations: [
+-      getWebAutoInstrumentations({
+-        '@opentelemetry/instrumentation-fetch': {
+-          propagateTraceHeaderCorsUrls: /.*/,
+-          clearTimingResources: true,
+-          applyCustomAttributesOnSpan(span) {
+-            span.setAttribute('demo.synthetic_request', IS_SYNTHETIC_REQUEST);
+-          },
+-        },
+-      }),
+-    ],
++  const replayRate = Number(NEXT_PUBLIC_OUO_REPLAY_RATE || '1');
++  init({
++    endpoint: NEXT_PUBLIC_OUO_ENDPOINT || '/ouo',
++    projectId: NEXT_PUBLIC_OUO_PROJECT_ID || 'demo',
++    projectToken: NEXT_PUBLIC_OUO_PROJECT_TOKEN || 'pt_dev_demo_0000000000000000',
++    serviceName: NEXT_PUBLIC_OTEL_SERVICE_NAME || 'frontend-web',
++    serviceVersion: '3.1.0',
++    environment: 'demo',
++    replay: { sessionRate: Number.isFinite(replayRate) ? replayRate : 1 },
++    propagation: { sessionBaggage: true },
+   });
++  setGlobalAttributes({ 'demo.synthetic_request': IS_SYNTHETIC_REQUEST === 'true' });
++  // The shop's own anonymous user id (localStorage), so funnels and health count users.
++  setUser(SessionGateway.getSession().userId);
+ };
+ 
+ export default FrontendTracer;

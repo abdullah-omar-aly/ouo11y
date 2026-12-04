@@ -1,0 +1,32 @@
+diff --git a/src/load-generator/locustfile.py b/src/load-generator/locustfile.py
+index 7ee941b..6f34276 100644
+--- a/src/load-generator/locustfile.py
++++ b/src/load-generator/locustfile.py
+@@ -301,6 +301,27 @@ if browser_traffic_enabled:
+                 except Exception as e:
+                     logging.error(f"Error in add to cart task: {str(e)}")
+ 
++        # ouo11y demo: the whole funnel in a real browser (home, product, cart, order), so
++        # @ouo11y/browser records sessions that convert, and fail when paymentFailure is on.
++        @task
++        @pw
++        async def browse_and_checkout(self, page: PageWithRetry):
++            tracer = trace.get_tracer(__name__)
++            with tracer.start_as_current_span("browser_checkout", context=Context()):
++                try:
++                    await page.route('**/*', add_baggage_header)
++                    await page.goto("/", wait_until="domcontentloaded")
++                    await page.click('p:has-text("Roof Binoculars")')
++                    await page.wait_for_load_state("domcontentloaded")
++                    await page.click('button:has-text("Add To Cart")')
++                    await page.wait_for_url("**/cart", timeout=15000)
++                    await page.click('button:has-text("Place Order")')
++                    await page.wait_for_url("**/cart/checkout/**", timeout=15000)
++                    await page.wait_for_timeout(2000)
++                    logging.info("Order placed")
++                except Exception as e:
++                    logging.error(f"Error in checkout task: {str(e)}")
++
+ async def add_baggage_header(route: Route, request: Request):
+     existing_baggage = request.headers.get('baggage', '')
+     headers = {
